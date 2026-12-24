@@ -91,5 +91,13 @@ val HabitColorPresets: List<Long> = listOf(
     0xFFE9A825L, // Amber
     0xFF7C6CF6L, // Violet
     0xFF2EA043L, // Emerald
-    0xFFE05A8DL  // Rose
+    0xFFE05A8DL, // Rose
+    0xFF3B82F6L, // Sky Blue
+    0xFFF97316L, // Tangerine
+    0xFF14B8A6L, // Mint Teal
+    0xFFA855F7L, // Amethyst
+    0xFF65A30DL, // Olive Lime
+    0xFFEC4899L, // Magenta
+    0xFF0EA5E9L, // Cerulean
+    0xFF8B5E3CL  // Warm Espresso
 )
