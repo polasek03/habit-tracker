@@ -1,5 +1,6 @@
 package com.example.habit_tracker.ui.screens.today
 
+import com.example.habit_tracker.data.reminder.ReminderScheduler
 import com.example.habit_tracker.data.repository.FakeHabitRepository
 import com.example.habit_tracker.domain.model.Habit
 import kotlinx.coroutines.Dispatchers
@@ -19,6 +20,7 @@ import org.junit.Before
 import org.junit.Test
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.LocalTime
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class TodayViewModelTest {
@@ -27,15 +29,18 @@ class TodayViewModelTest {
     private val today = LocalDate.of(2026, 12, 24) // Thursday
 
     private lateinit var repository: FakeHabitRepository
+    private lateinit var reminderScheduler: FakeReminderScheduler
     private lateinit var viewModel: TodayViewModel
 
     @Before
     fun setUp() {
         Dispatchers.setMain(testDispatcher)
         repository = FakeHabitRepository()
+        reminderScheduler = FakeReminderScheduler()
         viewModel = TodayViewModel(
             habitRepository = repository,
-            todayProvider = { today }
+            todayProvider = { today },
+            reminderScheduler = reminderScheduler
         )
     }
 
@@ -251,5 +256,112 @@ class TodayViewModelTest {
         assertTrue(viewModel.uiState.value.archivedHabits.isEmpty())
 
         collectJob.cancel()
+    }
+
+    @Test
+    fun saveHabit_withReminderTime_schedulesReminderWithAssignedId() = runTest {
+        val collectJob = launch(testDispatcher) { viewModel.uiState.collect() }
+        val reminderTime = LocalTime.of(8, 30)
+
+        viewModel.saveHabit(
+            existingHabit = null,
+            name = "Morning Stretch",
+            description = "5 minutes",
+            colorHex = 0xFF336699,
+            scheduledDays = setOf(DayOfWeek.THURSDAY),
+            reminderTime = reminderTime
+        )
+        advanceUntilIdle()
+
+        val created = viewModel.uiState.value.scheduledToday.single().habit
+        assertEquals(reminderTime, created.reminderTime)
+        val scheduled = reminderScheduler.scheduledHabits.single()
+        assertEquals(created.id, scheduled.id)
+        assertEquals(reminderTime, scheduled.reminderTime)
+
+        collectJob.cancel()
+    }
+
+    @Test
+    fun archiveAndUnarchiveHabit_cancelsAndReschedulesReminder() = runTest {
+        val collectJob = launch(testDispatcher) { viewModel.uiState.collect() }
+        val reminderTime = LocalTime.of(20, 0)
+
+        val habitWithReminderId = repository.createHabit(
+            Habit(
+                name = "Evening Journal",
+                scheduledDays = DayOfWeek.entries.toSet(),
+                reminderTime = reminderTime,
+                createdAt = today
+            )
+        )
+        val habitWithoutReminderId = repository.createHabit(
+            Habit(
+                name = "No Reminder Habit",
+                scheduledDays = DayOfWeek.entries.toSet(),
+                reminderTime = null,
+                createdAt = today
+            )
+        )
+        advanceUntilIdle()
+
+        viewModel.archiveHabit(habitWithReminderId)
+        viewModel.archiveHabit(habitWithoutReminderId)
+        advanceUntilIdle()
+
+        assertEquals(
+            listOf(habitWithReminderId, habitWithoutReminderId),
+            reminderScheduler.cancelledHabitIds
+        )
+        assertTrue(reminderScheduler.scheduledHabits.isEmpty())
+
+        viewModel.unarchiveHabit(habitWithReminderId)
+        viewModel.unarchiveHabit(habitWithoutReminderId)
+        advanceUntilIdle()
+
+        val rescheduled = reminderScheduler.scheduledHabits.single()
+        assertEquals(habitWithReminderId, rescheduled.id)
+        assertEquals(reminderTime, rescheduled.reminderTime)
+
+        collectJob.cancel()
+    }
+
+    @Test
+    fun deleteHabit_cancelsReminder() = runTest {
+        val collectJob = launch(testDispatcher) { viewModel.uiState.collect() }
+
+        val habitId = repository.createHabit(
+            Habit(
+                name = "Take Vitamins",
+                scheduledDays = DayOfWeek.entries.toSet(),
+                reminderTime = LocalTime.of(9, 15),
+                createdAt = today
+            )
+        )
+        advanceUntilIdle()
+
+        viewModel.deleteHabit(habitId)
+        advanceUntilIdle()
+
+        assertEquals(listOf(habitId), reminderScheduler.cancelledHabitIds)
+
+        collectJob.cancel()
+    }
+
+    private class FakeReminderScheduler : ReminderScheduler {
+        val scheduledHabits: MutableList<Habit> = mutableListOf()
+        val cancelledHabitIds: MutableList<Long> = mutableListOf()
+
+        override fun scheduleReminder(habit: Habit) {
+            scheduledHabits.add(habit)
+        }
+
+        override fun cancelReminder(habitId: Long) {
+            cancelledHabitIds.add(habitId)
+        }
+
+        override suspend fun rescheduleAllReminders(habits: List<Habit>) {
+            habits.forEach(::scheduleReminder)
+        }
     }
 }
