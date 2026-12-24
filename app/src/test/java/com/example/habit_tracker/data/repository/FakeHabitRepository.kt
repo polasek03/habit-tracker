@@ -45,8 +45,14 @@ class FakeHabitRepository : HabitRepository {
     override suspend fun getActiveHabitsOnce(): List<Habit> =
         habitsFlow.value.filterNot { it.isArchived }.sortedWith(habitComparator)
 
+    override suspend fun getAllHabitsOnce(): List<Habit> =
+        habitsFlow.value.sortedWith(habitComparator)
+
     override suspend fun getLogsForDateOnce(date: LocalDate): List<HabitLog> =
         logsFlow.value.filter { it.date == date }
+
+    override suspend fun getAllLogsOnce(): List<HabitLog> =
+        logsFlow.value.sortedBy { it.date }
 
     override suspend fun createHabit(habit: Habit): Long {
         val id = nextHabitId++
@@ -89,6 +95,14 @@ class FakeHabitRepository : HabitRepository {
             )
             logsFlow.update { it + newLog }
             true
+        }
+    }
+
+    override suspend fun insertLogDirect(log: HabitLog) {
+        val id = if (log.id == 0L) nextLogId++ else log.id
+        val saved = log.copy(id = id)
+        logsFlow.update { logs ->
+            logs.filterNot { it.habitId == saved.habitId && it.date == saved.date } + saved
         }
     }
 }

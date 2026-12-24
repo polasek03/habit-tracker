@@ -23,6 +23,9 @@ interface HabitDao {
     @Query("SELECT * FROM habits WHERE isArchived = 0 ORDER BY sortOrder ASC, id ASC")
     suspend fun getActiveHabitsOnce(): List<HabitEntity>
 
+    @Query("SELECT * FROM habits ORDER BY sortOrder ASC, id ASC")
+    suspend fun getAllHabitsOnce(): List<HabitEntity>
+
     @Query("SELECT * FROM habits WHERE id = :id")
     suspend fun getHabitByIdOnce(id: Long): HabitEntity?
 

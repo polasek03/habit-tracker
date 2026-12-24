@@ -13,7 +13,8 @@ import java.time.LocalDate
 
 class DefaultHabitRepository(
     private val habitDao: HabitDao,
-    private val habitLogDao: HabitLogDao
+    private val habitLogDao: HabitLogDao,
+    private val onDataChanged: suspend () -> Unit = {}
 ) : HabitRepository {
 
     override fun observeActiveHabits(): Flow<List<Habit>> =
@@ -40,28 +41,40 @@ class DefaultHabitRepository(
     override suspend fun getActiveHabitsOnce(): List<Habit> =
         habitDao.getActiveHabitsOnce().map { it.toDomain() }
 
+    override suspend fun getAllHabitsOnce(): List<Habit> =
+        habitDao.getAllHabitsOnce().map { it.toDomain() }
+
     override suspend fun getLogsForDateOnce(date: LocalDate): List<HabitLog> =
         habitLogDao.getLogsForDateOnce(date.toEpochDay()).map { it.toDomain() }
 
-    override suspend fun createHabit(habit: Habit): Long =
-        habitDao.insertHabit(habit.toEntity())
+    override suspend fun getAllLogsOnce(): List<HabitLog> =
+        habitLogDao.getAllLogsOnce().map { it.toDomain() }
+
+    override suspend fun createHabit(habit: Habit): Long {
+        val id = habitDao.insertHabit(habit.toEntity())
+        onDataChanged()
+        return id
+    }
 
     override suspend fun updateHabit(habit: Habit) {
         habitDao.updateHabit(habit.toEntity())
+        onDataChanged()
     }
 
     override suspend fun setHabitArchived(id: Long, archived: Boolean) {
         habitDao.setArchived(id, archived)
+        onDataChanged()
     }
 
     override suspend fun deleteHabit(id: Long) {
         habitDao.deleteHabitById(id)
+        onDataChanged()
     }
 
     override suspend fun toggleHabitCompletion(habitId: Long, date: LocalDate): Boolean {
         val epochDay = date.toEpochDay()
         val existing = habitLogDao.getLogForHabitAndDate(habitId, epochDay)
-        return if (existing != null && existing.isCompleted) {
+        val completed = if (existing != null && existing.isCompleted) {
             habitLogDao.deleteLog(habitId, epochDay)
             false
         } else {
@@ -76,5 +89,12 @@ class DefaultHabitRepository(
             habitLogDao.upsertLog(log)
             true
         }
+        onDataChanged()
+        return completed
+    }
+
+    override suspend fun insertLogDirect(log: HabitLog) {
+        habitLogDao.upsertLog(log.toEntity())
+        onDataChanged()
     }
 }

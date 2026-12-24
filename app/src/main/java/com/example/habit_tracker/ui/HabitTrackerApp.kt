@@ -18,9 +18,11 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.example.habit_tracker.data.backup.HabitBackupManager
 import com.example.habit_tracker.di.AppContainer
 import com.example.habit_tracker.ui.navigation.AppDestination
 import com.example.habit_tracker.ui.screens.settings.SettingsScreen
+import com.example.habit_tracker.ui.screens.settings.SettingsViewModel
 import com.example.habit_tracker.ui.screens.stats.StatsScreen
 import com.example.habit_tracker.ui.screens.stats.StatsViewModel
 import com.example.habit_tracker.ui.screens.today.TodayScreen
@@ -95,7 +97,16 @@ fun HabitTrackerApp(
                 StatsScreen(viewModel = statsViewModel)
             }
             composable(AppDestination.Settings.route) {
-                SettingsScreen()
+                val settingsViewModel: SettingsViewModel = viewModel(
+                    factory = SettingsViewModel.factory(
+                        userPreferencesRepository = appContainer.userPreferencesRepository,
+                        backupManager = HabitBackupManager(
+                            appContainer.habitRepository,
+                            appContainer.reminderScheduler
+                        )
+                    )
+                )
+                SettingsScreen(viewModel = settingsViewModel)
             }
         }
     }

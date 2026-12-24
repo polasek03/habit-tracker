@@ -25,6 +25,9 @@ interface HabitLogDao {
     @Query("SELECT * FROM habit_logs WHERE dateEpochDay = :dateEpochDay")
     suspend fun getLogsForDateOnce(dateEpochDay: Long): List<HabitLogEntity>
 
+    @Query("SELECT * FROM habit_logs ORDER BY dateEpochDay ASC")
+    suspend fun getAllLogsOnce(): List<HabitLogEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertLog(log: HabitLogEntity): Long
 
