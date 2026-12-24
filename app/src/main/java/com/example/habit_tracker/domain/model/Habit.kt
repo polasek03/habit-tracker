@@ -11,7 +11,7 @@ data class Habit(
     val type: HabitType = HabitType.YES_NO,
     val targetValue: Double = 1.0,
     val unit: String = "",
-    val colorHex: Long = 0xFF2EA043,
+    val colorHex: Long = 0xFF577399,
     val iconName: String = "check_circle",
     val scheduledDays: Set<DayOfWeek> = DayOfWeek.entries.toSet(),
     val reminderTime: LocalTime? = null,

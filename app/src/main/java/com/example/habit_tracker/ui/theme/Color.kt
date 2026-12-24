@@ -3,55 +3,60 @@ package com.example.habit_tracker.ui.theme
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 
-// Light palette (GitHub-inspired clean neutral + emerald accent)
-val EmeraldPrimaryLight = Color(0xFF1F883D)
-val EmeraldOnPrimaryLight = Color(0xFFFFFFFF)
-val EmeraldPrimaryContainerLight = Color(0xFFDAFBE1)
-val EmeraldOnPrimaryContainerLight = Color(0xFF0A3D1B)
+// Light palette (Custom Coolors palette: Slate Charcoal #495867, Steel Blue #577399,
+// Powder Blue #BDD5EA, Ghost White #F7F7FF, Coral Red #FE5F55)
+val PrimaryLight = Color(0xFF577399)
+val OnPrimaryLight = Color(0xFFFFFFFF)
+val PrimaryContainerLight = Color(0xFFBDD5EA)
+val OnPrimaryContainerLight = Color(0xFF1F2D3D)
 
-val EmeraldSecondaryLight = Color(0xFF57606A)
-val EmeraldOnSecondaryLight = Color(0xFFFFFFFF)
-val EmeraldSecondaryContainerLight = Color(0xFFEFF1F3)
-val EmeraldOnSecondaryContainerLight = Color(0xFF24292F)
+val SecondaryLight = Color(0xFF495867)
+val OnSecondaryLight = Color(0xFFFFFFFF)
+val SecondaryContainerLight = Color(0xFFDCE5EE)
+val OnSecondaryContainerLight = Color(0xFF232E38)
 
-val EmeraldTertiaryLight = Color(0xFF0969DA)
-val EmeraldOnTertiaryLight = Color(0xFFFFFFFF)
-val EmeraldTertiaryContainerLight = Color(0xFFDDF4FF)
-val EmeraldOnTertiaryContainerLight = Color(0xFF053874)
+val TertiaryLight = Color(0xFFFE5F55)
+val OnTertiaryLight = Color(0xFFFFFFFF)
+val TertiaryContainerLight = Color(0xFFFFDAD6)
+val OnTertiaryContainerLight = Color(0xFF410002)
 
-val BackgroundLight = Color(0xFFF6F8FA)
-val OnBackgroundLight = Color(0xFF1F2328)
+val BackgroundLight = Color(0xFFF7F7FF)
+val OnBackgroundLight = Color(0xFF232B33)
 val SurfaceLight = Color(0xFFFFFFFF)
-val OnSurfaceLight = Color(0xFF1F2328)
-val SurfaceVariantLight = Color(0xFFEBEDF0)
-val OnSurfaceVariantLight = Color(0xFF57606A)
-val OutlineLight = Color(0xFFD0D7DE)
-val OutlineVariantLight = Color(0xFFE5E9ED)
+val OnSurfaceLight = Color(0xFF232B33)
+val SurfaceVariantLight = Color(0xFFE6ECF4)
+val OnSurfaceVariantLight = Color(0xFF495867)
+val OutlineLight = Color(0xFFC3D0DE)
+val OutlineVariantLight = Color(0xFFDAE3ED)
+val ErrorLight = Color(0xFFD93832)
+val OnErrorLight = Color(0xFFFFFFFF)
 
-// Dark palette (GitHub Dark-inspired neutral + vibrant emerald accent)
-val EmeraldPrimaryDark = Color(0xFF3FB950)
-val EmeraldOnPrimaryDark = Color(0xFF06210E)
-val EmeraldPrimaryContainerDark = Color(0xFF0E4429)
-val EmeraldOnPrimaryContainerDark = Color(0xFFA7F3B5)
+// Dark palette (Custom Coolors palette)
+val PrimaryDark = Color(0xFFBDD5EA)
+val OnPrimaryDark = Color(0xFF1C2C3C)
+val PrimaryContainerDark = Color(0xFF3A506B)
+val OnPrimaryContainerDark = Color(0xFFE1EEF9)
 
-val EmeraldSecondaryDark = Color(0xFF8B949E)
-val EmeraldOnSecondaryDark = Color(0xFF161B22)
-val EmeraldSecondaryContainerDark = Color(0xFF21262D)
-val EmeraldOnSecondaryContainerDark = Color(0xFFC9D1D9)
+val SecondaryDark = Color(0xFF9FB4C7)
+val OnSecondaryDark = Color(0xFF1E2933)
+val SecondaryContainerDark = Color(0xFF33414F)
+val OnSecondaryContainerDark = Color(0xFFDCE6F0)
 
-val EmeraldTertiaryDark = Color(0xFF58A6FF)
-val EmeraldOnTertiaryDark = Color(0xFF032147)
-val EmeraldTertiaryContainerDark = Color(0xFF0C2D6B)
-val EmeraldOnTertiaryContainerDark = Color(0xFFC6E2FF)
+val TertiaryDark = Color(0xFFFF7A72)
+val OnTertiaryDark = Color(0xFF4C0D0A)
+val TertiaryContainerDark = Color(0xFF7A241E)
+val OnTertiaryContainerDark = Color(0xFFFFDAD6)
 
-val BackgroundDark = Color(0xFF0D1117)
-val OnBackgroundDark = Color(0xFFE6EDF3)
-val SurfaceDark = Color(0xFF161B22)
-val OnSurfaceDark = Color(0xFFE6EDF3)
-val SurfaceVariantDark = Color(0xFF21262D)
-val OnSurfaceVariantDark = Color(0xFF8B949E)
-val OutlineDark = Color(0xFF30363D)
-val OutlineVariantDark = Color(0xFF21262D)
+val BackgroundDark = Color(0xFF161C23)
+val OnBackgroundDark = Color(0xFFF7F7FF)
+val SurfaceDark = Color(0xFF1E2630)
+val OnSurfaceDark = Color(0xFFF7F7FF)
+val SurfaceVariantDark = Color(0xFF2B3642)
+val OnSurfaceVariantDark = Color(0xFFB5C4D4)
+val OutlineDark = Color(0xFF495867)
+val OutlineVariantDark = Color(0xFF2F3B47)
+val ErrorDark = Color(0xFFFF7A72)
+val OnErrorDark = Color(0xFF4C0D0A)
 
 @Immutable
 data class HeatmapColors(
@@ -63,17 +68,28 @@ data class HeatmapColors(
 )
 
 val LightHeatmapColors = HeatmapColors(
-    empty = Color(0xFFEBEDF0),
-    level1 = Color(0xFF9BE9A8),
-    level2 = Color(0xFF40C463),
-    level3 = Color(0xFF30A14E),
-    level4 = Color(0xFF216E39)
+    empty = Color(0xFFE6ECF4),
+    level1 = Color(0xFFBDD5EA),
+    level2 = Color(0xFF8AAAD0),
+    level3 = Color(0xFF577399),
+    level4 = Color(0xFF495867)
 )
 
 val DarkHeatmapColors = HeatmapColors(
-    empty = Color(0xFF161B22),
-    level1 = Color(0xFF0E4429),
-    level2 = Color(0xFF006D32),
-    level3 = Color(0xFF26A641),
-    level4 = Color(0xFF39D353)
+    empty = Color(0xFF232C35),
+    level1 = Color(0xFF364656),
+    level2 = Color(0xFF4D6684),
+    level3 = Color(0xFF7798BF),
+    level4 = Color(0xFFBDD5EA)
+)
+
+val HabitColorPresets: List<Long> = listOf(
+    0xFF577399L, // Steel Blue
+    0xFFFE5F55L, // Coral Red
+    0xFF495867L, // Slate Charcoal
+    0xFF2A9D8FL, // Teal
+    0xFFE9A825L, // Amber
+    0xFF7C6CF6L, // Violet
+    0xFF2EA043L, // Emerald
+    0xFFE05A8DL  // Rose
 )
