@@ -1,0 +1,255 @@
+package com.example.habit_tracker.ui.screens.today
+
+import com.example.habit_tracker.data.repository.FakeHabitRepository
+import com.example.habit_tracker.domain.model.Habit
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import java.time.DayOfWeek
+import java.time.LocalDate
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class TodayViewModelTest {
+
+    private val testDispatcher = UnconfinedTestDispatcher()
+    private val today = LocalDate.of(2026, 12, 24) // Thursday
+
+    private lateinit var repository: FakeHabitRepository
+    private lateinit var viewModel: TodayViewModel
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(testDispatcher)
+        repository = FakeHabitRepository()
+        viewModel = TodayViewModel(
+            habitRepository = repository,
+            todayProvider = { today }
+        )
+    }
+
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
+    @Test
+    fun activeHabits_splitIntoScheduledTodayAndNotScheduledToday() = runTest {
+        val collectJob = launch(testDispatcher) { viewModel.uiState.collect() }
+
+        repository.createHabit(
+            Habit(
+                name = "Daily Drink Water",
+                scheduledDays = DayOfWeek.entries.toSet(),
+                createdAt = today
+            )
+        )
+        repository.createHabit(
+            Habit(
+                name = "Thursday Review",
+                scheduledDays = setOf(DayOfWeek.THURSDAY),
+                createdAt = today
+            )
+        )
+        repository.createHabit(
+            Habit(
+                name = "MWF Workout",
+                scheduledDays = setOf(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY, DayOfWeek.FRIDAY),
+                createdAt = today
+            )
+        )
+
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertFalse(state.isLoading)
+        assertEquals(today, state.today)
+        assertEquals(
+            listOf("Daily Drink Water", "Thursday Review"),
+            state.scheduledToday.map { it.habit.name }
+        )
+        assertEquals(
+            listOf("MWF Workout"),
+            state.notScheduledToday.map { it.habit.name }
+        )
+        assertEquals(2, state.totalScheduledCount)
+        assertEquals(0, state.completedCount)
+
+        collectJob.cancel()
+    }
+
+    @Test
+    fun toggleHabit_updatesCompletionCompletedCountAndCurrentStreak() = runTest {
+        val collectJob = launch(testDispatcher) { viewModel.uiState.collect() }
+
+        val habitId = repository.createHabit(
+            Habit(
+                name = "Read 20 pages",
+                scheduledDays = DayOfWeek.entries.toSet(),
+                createdAt = today.minusDays(5)
+            )
+        )
+        repository.toggleHabitCompletion(habitId, today.minusDays(1))
+        advanceUntilIdle()
+
+        var item = viewModel.uiState.value.scheduledToday.single()
+        assertFalse(item.isCompletedToday)
+        assertEquals(0, viewModel.uiState.value.completedCount)
+        assertEquals(1, item.currentStreak)
+
+        viewModel.toggleHabit(habitId)
+        advanceUntilIdle()
+
+        item = viewModel.uiState.value.scheduledToday.single()
+        assertTrue(item.isCompletedToday)
+        assertEquals(1, viewModel.uiState.value.completedCount)
+        assertEquals(2, item.currentStreak)
+
+        viewModel.toggleHabit(habitId)
+        advanceUntilIdle()
+
+        item = viewModel.uiState.value.scheduledToday.single()
+        assertFalse(item.isCompletedToday)
+        assertEquals(0, viewModel.uiState.value.completedCount)
+        assertEquals(1, item.currentStreak)
+
+        collectJob.cancel()
+    }
+
+    @Test
+    fun saveHabit_createsUpdatesAndIgnoresInvalidInputs() = runTest {
+        val collectJob = launch(testDispatcher) { viewModel.uiState.collect() }
+
+        viewModel.saveHabit(
+            existingHabit = null,
+            name = "   ",
+            description = "Blank name ignored",
+            colorHex = 0xFF123456,
+            scheduledDays = setOf(DayOfWeek.THURSDAY)
+        )
+        viewModel.saveHabit(
+            existingHabit = null,
+            name = "No Days",
+            description = "Empty days ignored",
+            colorHex = 0xFF123456,
+            scheduledDays = emptySet()
+        )
+        advanceUntilIdle()
+
+        assertTrue(viewModel.uiState.value.scheduledToday.isEmpty())
+        assertTrue(viewModel.uiState.value.notScheduledToday.isEmpty())
+
+        viewModel.saveHabit(
+            existingHabit = null,
+            name = "  Meditate  ",
+            description = "  10 minutes  ",
+            colorHex = 0xFF336699,
+            scheduledDays = setOf(DayOfWeek.THURSDAY)
+        )
+        advanceUntilIdle()
+
+        val created = viewModel.uiState.value.scheduledToday.single().habit
+        assertEquals("Meditate", created.name)
+        assertEquals("10 minutes", created.description)
+        assertEquals(0xFF336699, created.colorHex)
+        assertEquals(setOf(DayOfWeek.THURSDAY), created.scheduledDays)
+        assertEquals(today, created.createdAt)
+
+        viewModel.saveHabit(
+            existingHabit = created,
+            name = "Morning Meditation",
+            description = "15 minutes",
+            colorHex = 0xFFAA5500,
+            scheduledDays = setOf(DayOfWeek.MONDAY, DayOfWeek.THURSDAY)
+        )
+        advanceUntilIdle()
+
+        val updated = viewModel.uiState.value.scheduledToday.single().habit
+        assertEquals(created.id, updated.id)
+        assertEquals("Morning Meditation", updated.name)
+        assertEquals("15 minutes", updated.description)
+        assertEquals(0xFFAA5500, updated.colorHex)
+        assertEquals(setOf(DayOfWeek.MONDAY, DayOfWeek.THURSDAY), updated.scheduledDays)
+
+        collectJob.cancel()
+    }
+
+    @Test
+    fun archiveAndUnarchiveHabit_movesBetweenActiveAndArchivedLists() = runTest {
+        val collectJob = launch(testDispatcher) { viewModel.uiState.collect() }
+
+        val habitId = repository.createHabit(
+            Habit(
+                name = "Journal",
+                scheduledDays = DayOfWeek.entries.toSet(),
+                createdAt = today
+            )
+        )
+        advanceUntilIdle()
+
+        assertEquals(1, viewModel.uiState.value.scheduledToday.size)
+        assertTrue(viewModel.uiState.value.archivedHabits.isEmpty())
+
+        viewModel.archiveHabit(habitId)
+        advanceUntilIdle()
+
+        assertTrue(viewModel.uiState.value.scheduledToday.isEmpty())
+        assertEquals(listOf(habitId), viewModel.uiState.value.archivedHabits.map { it.id })
+        assertTrue(viewModel.uiState.value.archivedHabits.single().isArchived)
+
+        viewModel.unarchiveHabit(habitId)
+        advanceUntilIdle()
+
+        assertTrue(viewModel.uiState.value.archivedHabits.isEmpty())
+        assertEquals(listOf(habitId), viewModel.uiState.value.scheduledToday.map { it.habit.id })
+        assertFalse(viewModel.uiState.value.scheduledToday.single().habit.isArchived)
+
+        collectJob.cancel()
+    }
+
+    @Test
+    fun deleteHabit_removesHabitFromActiveAndArchivedLists() = runTest {
+        val collectJob = launch(testDispatcher) { viewModel.uiState.collect() }
+
+        val activeId = repository.createHabit(
+            Habit(
+                name = "Active Habit",
+                scheduledDays = DayOfWeek.entries.toSet(),
+                createdAt = today
+            )
+        )
+        val archivedId = repository.createHabit(
+            Habit(
+                name = "Archived Habit",
+                scheduledDays = DayOfWeek.entries.toSet(),
+                isArchived = true,
+                createdAt = today
+            )
+        )
+        advanceUntilIdle()
+
+        assertEquals(1, viewModel.uiState.value.scheduledToday.size)
+        assertEquals(1, viewModel.uiState.value.archivedHabits.size)
+
+        viewModel.deleteHabit(activeId)
+        viewModel.deleteHabit(archivedId)
+        advanceUntilIdle()
+
+        assertTrue(viewModel.uiState.value.scheduledToday.isEmpty())
+        assertTrue(viewModel.uiState.value.notScheduledToday.isEmpty())
+        assertTrue(viewModel.uiState.value.archivedHabits.isEmpty())
+
+        collectJob.cancel()
+    }
+}

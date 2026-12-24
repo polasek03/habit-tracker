@@ -1,0 +1,94 @@
+package com.example.habit_tracker.data.repository
+
+import com.example.habit_tracker.domain.model.Habit
+import com.example.habit_tracker.domain.model.HabitLog
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
+import java.time.LocalDate
+
+class FakeHabitRepository : HabitRepository {
+
+    private val habitsFlow = MutableStateFlow<List<Habit>>(emptyList())
+    private val logsFlow = MutableStateFlow<List<HabitLog>>(emptyList())
+
+    private var nextHabitId = 1L
+    private var nextLogId = 1L
+
+    private val habitComparator = compareBy<Habit>({ it.sortOrder }, { it.id })
+
+    override fun observeActiveHabits(): Flow<List<Habit>> =
+        habitsFlow.map { habits ->
+            habits.filterNot { it.isArchived }.sortedWith(habitComparator)
+        }
+
+    override fun observeArchivedHabits(): Flow<List<Habit>> =
+        habitsFlow.map { habits ->
+            habits.filter { it.isArchived }.sortedWith(habitComparator)
+        }
+
+    override fun observeHabitById(id: Long): Flow<Habit?> =
+        habitsFlow.map { habits -> habits.find { it.id == id } }
+
+    override fun observeLogsForDate(date: LocalDate): Flow<List<HabitLog>> =
+        logsFlow.map { logs -> logs.filter { it.date == date } }
+
+    override fun observeLogsInRange(startDate: LocalDate, endDate: LocalDate): Flow<List<HabitLog>> =
+        logsFlow.map { logs ->
+            logs.filter { it.date in startDate..endDate }
+        }
+
+    override fun observeLogsForHabit(habitId: Long): Flow<List<HabitLog>> =
+        logsFlow.map { logs -> logs.filter { it.habitId == habitId } }
+
+    override suspend fun getActiveHabitsOnce(): List<Habit> =
+        habitsFlow.value.filterNot { it.isArchived }.sortedWith(habitComparator)
+
+    override suspend fun getLogsForDateOnce(date: LocalDate): List<HabitLog> =
+        logsFlow.value.filter { it.date == date }
+
+    override suspend fun createHabit(habit: Habit): Long {
+        val id = nextHabitId++
+        val saved = habit.copy(id = id)
+        habitsFlow.update { it + saved }
+        return id
+    }
+
+    override suspend fun updateHabit(habit: Habit) {
+        habitsFlow.update { habits ->
+            habits.map { existing -> if (existing.id == habit.id) habit else existing }
+        }
+    }
+
+    override suspend fun setHabitArchived(id: Long, archived: Boolean) {
+        habitsFlow.update { habits ->
+            habits.map { existing ->
+                if (existing.id == id) existing.copy(isArchived = archived) else existing
+            }
+        }
+    }
+
+    override suspend fun deleteHabit(id: Long) {
+        habitsFlow.update { habits -> habits.filterNot { it.id == id } }
+        logsFlow.update { logs -> logs.filterNot { it.habitId == id } }
+    }
+
+    override suspend fun toggleHabitCompletion(habitId: Long, date: LocalDate): Boolean {
+        val existingLog = logsFlow.value.find { it.habitId == habitId && it.date == date }
+        return if (existingLog != null) {
+            logsFlow.update { logs -> logs.filterNot { it.id == existingLog.id } }
+            false
+        } else {
+            val newLog = HabitLog(
+                id = nextLogId++,
+                habitId = habitId,
+                date = date,
+                completedValue = 1.0,
+                isCompleted = true
+            )
+            logsFlow.update { it + newLog }
+            true
+        }
+    }
+}
