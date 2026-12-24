@@ -13,6 +13,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.example.habit_tracker.MainActivity
+import com.example.habit_tracker.R
 import com.example.habit_tracker.domain.model.Habit
 
 object NotificationHelper {
@@ -62,7 +63,8 @@ object NotificationHelper {
         )
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_popup_reminder)
+            .setSmallIcon(R.drawable.ic_notification_habit)
+            .setColor(0xFF577399.toInt())
             .setContentTitle(habit.name)
             .setContentText(habit.description.ifBlank { "Time to complete your habit!" })
             .setAutoCancel(true)
