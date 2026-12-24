@@ -225,7 +225,7 @@ fun HabitCard(
                                 .border(width = 2.dp, color = circleBorder, shape = CircleShape),
                             contentAlignment = Alignment.Center
                         ) {
-                            AnimatedVisibility(
+                            androidx.compose.animation.AnimatedVisibility(
                                 visible = item.isCompletedToday,
                                 enter = scaleIn() + fadeIn(),
                                 exit = scaleOut() + fadeOut()
