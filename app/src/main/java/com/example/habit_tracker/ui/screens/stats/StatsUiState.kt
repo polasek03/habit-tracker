@@ -1,0 +1,27 @@
+package com.example.habit_tracker.ui.screens.stats
+
+import com.example.habit_tracker.domain.logic.HeatmapGrid
+import com.example.habit_tracker.domain.model.Habit
+import java.time.DayOfWeek
+import java.time.LocalDate
+
+data class HabitHeatmapStats(
+    val habit: Habit,
+    val isCompletedToday: Boolean,
+    val currentStreak: Int,
+    val longestStreak: Int,
+    val completionRate30d: Float,
+    val totalCompletions: Int,
+    val completedDates: Set<LocalDate>,
+    val heatmap: HeatmapGrid
+)
+
+data class StatsUiState(
+    val today: LocalDate = LocalDate.now(),
+    val weekStartDay: DayOfWeek = DayOfWeek.MONDAY,
+    val overallHeatmap: HeatmapGrid? = null,
+    val totalCompletionsThisYear: Int = 0,
+    val activeHabitCount: Int = 0,
+    val habitStats: List<HabitHeatmapStats> = emptyList(),
+    val isLoading: Boolean = true
+)

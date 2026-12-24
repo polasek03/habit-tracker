@@ -1,0 +1,155 @@
+package com.example.habit_tracker.domain.logic
+
+import com.example.habit_tracker.domain.model.Habit
+import com.example.habit_tracker.domain.model.HabitLog
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.temporal.TemporalAdjusters
+
+data class HeatmapCell(
+    val date: LocalDate,
+    val count: Int,
+    val level: Int, // 0..4
+    val isFuture: Boolean
+)
+
+data class HeatmapGrid(
+    val weeks: List<List<HeatmapCell>>, // outer = week columns (oldest -> newest), inner = 7 days
+    val startDate: LocalDate,
+    val endDate: LocalDate,
+    val weekStartDay: DayOfWeek
+)
+
+object HeatmapCalculator {
+
+    fun buildOverallHeatmap(
+        habits: List<Habit>,
+        completedLogs: List<HabitLog>,
+        today: LocalDate = LocalDate.now(),
+        weekStartDay: DayOfWeek = DayOfWeek.MONDAY,
+        weeksCount: Int = 52
+    ): HeatmapGrid {
+        val safeWeeksCount = weeksCount.coerceAtLeast(1)
+        val lastWeekStart = today.with(TemporalAdjusters.previousOrSame(weekStartDay))
+        val firstWeekStart = lastWeekStart.minusWeeks((safeWeeksCount - 1).toLong())
+        val endDate = lastWeekStart.plusDays(6)
+
+        val activeHabitIds = habits.mapTo(hashSetOf()) { it.id }
+        val countsByDate = completedLogs
+            .asSequence()
+            .filter { it.isCompleted && it.habitId in activeHabitIds }
+            .groupingBy { it.date }
+            .eachCount()
+
+        val weeks = List(safeWeeksCount) { weekIndex ->
+            val weekStart = firstWeekStart.plusWeeks(weekIndex.toLong())
+            List(7) { dayOffset ->
+                val date = weekStart.plusDays(dayOffset.toLong())
+                if (date.isAfter(today)) {
+                    HeatmapCell(
+                        date = date,
+                        count = 0,
+                        level = 0,
+                        isFuture = true
+                    )
+                } else {
+                    val count = countsByDate[date] ?: 0
+                    val level = if (count == 0) {
+                        0
+                    } else {
+                        val denominator = habits
+                            .count { ScheduleUtils.isScheduledOn(it, date) }
+                            .coerceAtLeast(1)
+                        val ratio = count.toFloat() / denominator
+                        when {
+                            ratio <= 0.25f -> 1
+                            ratio <= 0.50f -> 2
+                            ratio <= 0.75f -> 3
+                            else -> 4
+                        }
+                    }
+                    HeatmapCell(
+                        date = date,
+                        count = count,
+                        level = level,
+                        isFuture = false
+                    )
+                }
+            }
+        }
+
+        return HeatmapGrid(
+            weeks = weeks,
+            startDate = firstWeekStart,
+            endDate = endDate,
+            weekStartDay = weekStartDay
+        )
+    }
+
+    fun buildHabitHeatmap(
+        completedDates: Set<LocalDate>,
+        today: LocalDate = LocalDate.now(),
+        weekStartDay: DayOfWeek = DayOfWeek.MONDAY,
+        weeksCount: Int = 52
+    ): HeatmapGrid {
+        val safeWeeksCount = weeksCount.coerceAtLeast(1)
+        val lastWeekStart = today.with(TemporalAdjusters.previousOrSame(weekStartDay))
+        val firstWeekStart = lastWeekStart.minusWeeks((safeWeeksCount - 1).toLong())
+        val endDate = lastWeekStart.plusDays(6)
+
+        val weeks = List(safeWeeksCount) { weekIndex ->
+            val weekStart = firstWeekStart.plusWeeks(weekIndex.toLong())
+            List(7) { dayOffset ->
+                val date = weekStart.plusDays(dayOffset.toLong())
+                if (date.isAfter(today)) {
+                    HeatmapCell(
+                        date = date,
+                        count = 0,
+                        level = 0,
+                        isFuture = true
+                    )
+                } else {
+                    val isCompleted = date in completedDates
+                    HeatmapCell(
+                        date = date,
+                        count = if (isCompleted) 1 else 0,
+                        level = if (isCompleted) 4 else 0,
+                        isFuture = false
+                    )
+                }
+            }
+        }
+
+        return HeatmapGrid(
+            weeks = weeks,
+            startDate = firstWeekStart,
+            endDate = endDate,
+            weekStartDay = weekStartDay
+        )
+    }
+
+    fun calculateCompletionRate(
+        scheduledDays: Set<DayOfWeek>,
+        completedDates: Set<LocalDate>,
+        startDate: LocalDate,
+        endDate: LocalDate
+    ): Float {
+        if (scheduledDays.isEmpty() || startDate.isAfter(endDate)) return 0f
+
+        var totalScheduled = 0
+        var completedScheduled = 0
+        var day = startDate
+        while (!day.isAfter(endDate)) {
+            if (ScheduleUtils.isScheduledOn(scheduledDays, day)) {
+                totalScheduled++
+                if (day in completedDates) {
+                    completedScheduled++
+                }
+            }
+            day = day.plusDays(1)
+        }
+
+        if (totalScheduled == 0) return 0f
+        return (completedScheduled.toFloat() / totalScheduled).coerceIn(0f, 1f)
+    }
+}
