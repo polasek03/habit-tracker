@@ -41,3 +41,8 @@
 -keep class com.example.habit_tracker.HabitTrackerApplication { <init>(); }
 -keep class com.example.habit_tracker.MainActivity { <init>(); }
 -keep class com.example.habit_tracker.data.reminder.*Receiver { <init>(); }
+
+# --- KOTLIN COROUTINES (ServiceLoader for Dispatchers.Main) ---
+-keep class kotlinx.coroutines.android.AndroidDispatcherFactory { *; }
+-keep class kotlinx.coroutines.android.AndroidExceptionPreHandler { *; }
+-keep class * implements kotlinx.coroutines.CoroutineExceptionHandler { <init>(); }
