@@ -41,7 +41,8 @@ class StatsViewModelTest {
         viewModel = StatsViewModel(
             habitRepository = repository,
             preferencesFlow = preferencesFlow,
-            todayProvider = { today }
+            todayProvider = { today },
+            computationDispatcher = testDispatcher
         )
     }
 

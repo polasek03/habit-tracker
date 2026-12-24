@@ -1,8 +1,8 @@
 package com.example.habit_tracker.ui.screens.stats.components
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,26 +10,29 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentWidth
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.habit_tracker.domain.logic.HeatmapCell
 import com.example.habit_tracker.domain.logic.HeatmapGrid
 import com.example.habit_tracker.ui.theme.HabitTheme
 import java.time.DayOfWeek
@@ -39,7 +42,7 @@ import java.util.Locale
 
 private val CellSize = 12.dp
 private val CellSpacing = 3.dp
-private val CellShape = RoundedCornerShape(3.dp)
+private val CellCornerRadius = 3.dp
 private val MonthLabelHeight = 16.dp
 private val LabelRowIndices = setOf(0, 2, 4, 6)
 
@@ -52,13 +55,13 @@ fun ContributionHeatmap(
     modifier: Modifier = Modifier
 ) {
     val heatmapColors = HabitTheme.heatmapColors
-    val listState = rememberLazyListState(
-        initialFirstVisibleItemIndex = maxOf(0, grid.weeks.lastIndex)
-    )
+    val scrollState = rememberScrollState()
+    var hasScrolledToEnd by remember(grid.weeks.size) { mutableStateOf(false) }
 
-    LaunchedEffect(grid.weeks.size) {
-        if (grid.weeks.isNotEmpty()) {
-            listState.scrollToItem(maxOf(0, grid.weeks.lastIndex))
+    LaunchedEffect(scrollState.maxValue, grid.weeks.size) {
+        if (!hasScrolledToEnd && scrollState.maxValue > 0) {
+            scrollState.scrollTo(scrollState.maxValue)
+            hasScrolledToEnd = true
         }
     }
 
@@ -69,6 +72,42 @@ fun ContributionHeatmap(
             day.getDisplayName(TextStyle.SHORT, locale)
         }
     }
+
+    val monthLabels: List<Pair<Int, String>> = remember(grid.weeks) {
+        val locale = Locale.getDefault()
+        grid.weeks.mapIndexedNotNull { weekIndex, week ->
+            val targetDate = week.firstOrNull { it.date.dayOfMonth == 1 }?.date
+                ?: if (weekIndex == 0) week.firstOrNull()?.date else null
+            targetDate?.month?.getDisplayName(TextStyle.SHORT, locale)?.let { label ->
+                weekIndex to label
+            }
+        }
+    }
+
+    val monthLabelStyle = MaterialTheme.typography.labelSmall.copy(
+        fontSize = 10.sp,
+        lineHeight = 12.sp,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+    val textMeasurer = rememberTextMeasurer()
+    val measuredLabels = remember(monthLabels, monthLabelStyle, textMeasurer) {
+        monthLabels.map { (weekIndex, label) ->
+            weekIndex to textMeasurer.measure(text = label, style = monthLabelStyle, maxLines = 1)
+        }
+    }
+
+    val emptyColor = heatmapColors.empty
+    val level1Color = heatmapColors.level1
+    val level2Color = heatmapColors.level2
+    val level3Color = heatmapColors.level3
+    val level4Color = heatmapColors.level4
+    val futureBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.15f)
+    val todayEmptyBorderColor = MaterialTheme.colorScheme.tertiary
+    val todayFilledBorderColor = MaterialTheme.colorScheme.onSurface
+
+    val weekCount = grid.weeks.size
+    val totalWidth = (CellSize * weekCount) + (CellSpacing * maxOf(0, weekCount - 1)) + 16.dp
+    val totalHeight = MonthLabelHeight + CellSpacing + (CellSize * 7) + (CellSpacing * 6)
 
     val containerModifier = if (onClick != null) {
         modifier
@@ -109,116 +148,104 @@ fun ContributionHeatmap(
             }
         }
 
-        // Horizontally scrollable week columns
-        LazyRow(
-            state = listState,
-            modifier = Modifier.weight(1f),
-            horizontalArrangement = Arrangement.spacedBy(CellSpacing)
+        // Horizontally scrollable hardware-accelerated heatmap canvas
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .horizontalScroll(scrollState)
         ) {
-            itemsIndexed(
-                items = grid.weeks,
-                key = { index, week -> week.firstOrNull()?.date?.toEpochDay() ?: index.toLong() }
-            ) { weekIndex, week ->
-                val monthLabel = remember(weekIndex, week) {
-                    val targetDate = week.firstOrNull { it.date.dayOfMonth == 1 }?.date
-                        ?: if (weekIndex == 0) week.firstOrNull()?.date else null
-                    targetDate?.month?.getDisplayName(TextStyle.SHORT, Locale.getDefault())
+            Canvas(
+                modifier = Modifier
+                    .width(totalWidth)
+                    .height(totalHeight)
+            ) {
+                val cellSizePx = CellSize.toPx()
+                val cellSpacingPx = CellSpacing.toPx()
+                val stepPx = cellSizePx + cellSpacingPx
+                val topOffsetPx = MonthLabelHeight.toPx() + cellSpacingPx
+                val cornerRadiusPx = CellCornerRadius.toPx()
+                val cornerRadius = CornerRadius(cornerRadiusPx, cornerRadiusPx)
+                val cellSize = Size(cellSizePx, cellSizePx)
+
+                val futureStrokeWidthPx = 0.5.dp.toPx()
+                val futureStrokeHalfPx = futureStrokeWidthPx / 2f
+                val futureStroke = Stroke(width = futureStrokeWidthPx)
+                val futureStrokeSize = Size(
+                    cellSizePx - futureStrokeWidthPx,
+                    cellSizePx - futureStrokeWidthPx
+                )
+
+                val todayStrokeWidthPx = 1.5.dp.toPx()
+                val todayStrokeHalfPx = todayStrokeWidthPx / 2f
+                val todayStroke = Stroke(width = todayStrokeWidthPx)
+                val todayStrokeSize = Size(
+                    cellSizePx - todayStrokeWidthPx,
+                    cellSizePx - todayStrokeWidthPx
+                )
+
+                measuredLabels.forEach { (weekIndex, textLayoutResult) ->
+                    drawText(
+                        textLayoutResult = textLayoutResult,
+                        topLeft = Offset(x = weekIndex * stepPx, y = 0f)
+                    )
                 }
 
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(CellSpacing),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .width(CellSize)
-                            .height(MonthLabelHeight),
-                        contentAlignment = Alignment.CenterStart
-                    ) {
-                        if (monthLabel != null) {
-                            Text(
-                                text = monthLabel,
-                                modifier = Modifier.wrapContentWidth(
-                                    align = Alignment.Start,
-                                    unbounded = true
+                grid.weeks.forEachIndexed { weekIndex, week ->
+                    val x = weekIndex * stepPx
+                    week.forEachIndexed { dayIndex, cell ->
+                        val topLeft = Offset(x = x, y = topOffsetPx + dayIndex * stepPx)
+
+                        if (cell.isFuture) {
+                            drawRoundRect(
+                                color = futureBorderColor,
+                                topLeft = Offset(
+                                    x = topLeft.x + futureStrokeHalfPx,
+                                    y = topLeft.y + futureStrokeHalfPx
                                 ),
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontSize = 10.sp,
-                                    lineHeight = 12.sp
+                                size = futureStrokeSize,
+                                cornerRadius = cornerRadius,
+                                style = futureStroke
+                            )
+                        } else {
+                            val fillColor = if (singleHabitColor != null && cell.level > 0) {
+                                singleHabitColor
+                            } else {
+                                when (cell.level) {
+                                    0 -> emptyColor
+                                    1 -> level1Color
+                                    2 -> level2Color
+                                    3 -> level3Color
+                                    else -> level4Color
+                                }
+                            }
+                            drawRoundRect(
+                                color = fillColor,
+                                topLeft = topLeft,
+                                size = cellSize,
+                                cornerRadius = cornerRadius
+                            )
+                        }
+
+                        if (cell.date == today) {
+                            val todayBorderColor = if (cell.level == 0) {
+                                todayEmptyBorderColor
+                            } else {
+                                todayFilledBorderColor
+                            }
+                            drawRoundRect(
+                                color = todayBorderColor,
+                                topLeft = Offset(
+                                    x = topLeft.x + todayStrokeHalfPx,
+                                    y = topLeft.y + todayStrokeHalfPx
                                 ),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Visible
+                                size = todayStrokeSize,
+                                cornerRadius = cornerRadius,
+                                style = todayStroke
                             )
                         }
                     }
-
-                    week.forEach { cell ->
-                        HeatmapDayCell(
-                            cell = cell,
-                            isToday = cell.date == today,
-                            singleHabitColor = singleHabitColor,
-                            emptyColor = heatmapColors.empty,
-                            level1Color = heatmapColors.level1,
-                            level2Color = heatmapColors.level2,
-                            level3Color = heatmapColors.level3,
-                            level4Color = heatmapColors.level4
-                        )
-                    }
                 }
             }
         }
     }
-}
-
-@Composable
-private fun HeatmapDayCell(
-    cell: HeatmapCell,
-    isToday: Boolean,
-    singleHabitColor: Color?,
-    emptyColor: Color,
-    level1Color: Color,
-    level2Color: Color,
-    level3Color: Color,
-    level4Color: Color
-) {
-    val fillColor = when {
-        cell.isFuture -> Color.Transparent
-        singleHabitColor != null -> if (cell.level > 0) singleHabitColor else emptyColor
-        else -> when (cell.level) {
-            0 -> emptyColor
-            1 -> level1Color
-            2 -> level2Color
-            3 -> level3Color
-            else -> level4Color
-        }
-    }
-
-    val borderModifier = when {
-        isToday -> {
-            val todayBorderColor = if (cell.level == 0) {
-                MaterialTheme.colorScheme.tertiary
-            } else {
-                MaterialTheme.colorScheme.onSurface
-            }
-            Modifier.border(width = 1.5.dp, color = todayBorderColor, shape = CellShape)
-        }
-        cell.isFuture -> {
-            Modifier.border(
-                width = 0.5.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.15f),
-                shape = CellShape
-            )
-        }
-        else -> Modifier
-    }
-
-    Box(
-        modifier = Modifier
-            .size(CellSize)
-            .clip(CellShape)
-            .background(fillColor)
-            .then(borderModifier)
-    )
 }

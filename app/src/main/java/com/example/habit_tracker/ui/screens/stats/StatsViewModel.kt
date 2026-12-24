@@ -8,10 +8,13 @@ import com.example.habit_tracker.data.repository.HabitRepository
 import com.example.habit_tracker.domain.logic.HeatmapCalculator
 import com.example.habit_tracker.domain.logic.StreakCalculator
 import com.example.habit_tracker.domain.model.UserPreferences
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -19,7 +22,8 @@ import java.time.LocalDate
 class StatsViewModel(
     private val habitRepository: HabitRepository,
     preferencesFlow: Flow<UserPreferences>,
-    private val todayProvider: () -> LocalDate = { LocalDate.now() }
+    private val todayProvider: () -> LocalDate = { LocalDate.now() },
+    private val computationDispatcher: CoroutineDispatcher = Dispatchers.Default
 ) : ViewModel() {
 
     private val today: LocalDate = todayProvider()
@@ -92,7 +96,9 @@ class StatsViewModel(
             habitStats = habitStats,
             isLoading = false
         )
-    }.stateIn(
+    }
+        .flowOn(computationDispatcher)
+        .stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = StatsUiState(today = today)

@@ -1,11 +1,13 @@
 package com.example.habit_tracker.domain.logic
 
+import androidx.compose.runtime.Immutable
 import com.example.habit_tracker.domain.model.Habit
 import com.example.habit_tracker.domain.model.HabitLog
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.temporal.TemporalAdjusters
 
+@Immutable
 data class HeatmapCell(
     val date: LocalDate,
     val count: Int,
@@ -13,6 +15,7 @@ data class HeatmapCell(
     val isFuture: Boolean
 )
 
+@Immutable
 data class HeatmapGrid(
     val weeks: List<List<HeatmapCell>>, // outer = week columns (oldest -> newest), inner = 7 days
     val startDate: LocalDate,

@@ -1,10 +1,12 @@
 package com.example.habit_tracker.ui.screens.stats
 
+import androidx.compose.runtime.Immutable
 import com.example.habit_tracker.domain.logic.HeatmapGrid
 import com.example.habit_tracker.domain.model.Habit
 import java.time.DayOfWeek
 import java.time.LocalDate
 
+@Immutable
 data class HabitHeatmapStats(
     val habit: Habit,
     val isCompletedToday: Boolean,
@@ -16,6 +18,7 @@ data class HabitHeatmapStats(
     val heatmap: HeatmapGrid
 )
 
+@Immutable
 data class StatsUiState(
     val today: LocalDate = LocalDate.now(),
     val weekStartDay: DayOfWeek = DayOfWeek.MONDAY,
