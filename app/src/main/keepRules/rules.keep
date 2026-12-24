@@ -4,9 +4,40 @@
 # For more details, see
 #   https://d.android.com/r/tools/r8/keep-rules
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
+# --- ROOM ---
+-keep class * extends androidx.room.RoomDatabase {
+    <init>();
+}
+-keep class com.example.habit_tracker.data.local.**_Impl {
+    <init>();
+    *;
+}
+-keep @androidx.room.Entity class * { *; }
+-keep @androidx.room.Dao interface * { *; }
+
+# --- DATASTORE (Preferences / Protobuf) ---
+-keepclassmembers class androidx.datastore.preferences.protobuf.** {
+    *;
+}
+-keep class androidx.datastore.preferences.PreferencesProto** { *; }
+-keep class * extends androidx.datastore.preferences.protobuf.GeneratedMessageLite { *; }
+
+# --- JETPACK GLANCE & WORKMANAGER ---
+-keep class * implements androidx.glance.appwidget.action.ActionCallback {
+    <init>();
+}
+-keep class * extends androidx.glance.appwidget.GlanceAppWidget {
+    <init>();
+}
+-keep class * extends androidx.glance.appwidget.GlanceAppWidgetReceiver {
+    <init>();
+}
+-keep class androidx.work.impl.** { *; }
+-keep class * extends androidx.work.ListenableWorker {
+    <init>(android.content.Context, androidx.work.WorkerParameters);
+}
+
+# --- APP COMPONENTS ---
+-keep class com.example.habit_tracker.HabitTrackerApplication { <init>(); }
+-keep class com.example.habit_tracker.MainActivity { <init>(); }
+-keep class com.example.habit_tracker.data.reminder.*Receiver { <init>(); }
