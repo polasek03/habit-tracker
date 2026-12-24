@@ -1,0 +1,32 @@
+package com.example.habit_tracker.data.reminder
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import com.example.habit_tracker.data.local.HabitTrackerDatabase
+import com.example.habit_tracker.data.mapper.toDomain
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+
+class BootCompletedReceiver : BroadcastReceiver() {
+
+    override fun onReceive(context: Context, intent: Intent) {
+        val action = intent.action
+        if (action != Intent.ACTION_BOOT_COMPLETED && action != Intent.ACTION_MY_PACKAGE_REPLACED) {
+            return
+        }
+
+        val pendingResult = goAsync()
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            try {
+                val db = HabitTrackerDatabase.getInstance(context)
+                val habits = db.habitDao().getActiveHabitsOnce().map { it.toDomain() }
+                AlarmManagerReminderScheduler(context).rescheduleAllReminders(habits)
+            } finally {
+                pendingResult.finish()
+            }
+        }
+    }
+}

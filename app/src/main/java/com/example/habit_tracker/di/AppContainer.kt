@@ -3,6 +3,8 @@ package com.example.habit_tracker.di
 import android.content.Context
 import com.example.habit_tracker.data.local.HabitTrackerDatabase
 import com.example.habit_tracker.data.preferences.UserPreferencesRepository
+import com.example.habit_tracker.data.reminder.AlarmManagerReminderScheduler
+import com.example.habit_tracker.data.reminder.ReminderScheduler
 import com.example.habit_tracker.data.repository.DefaultHabitRepository
 import com.example.habit_tracker.data.repository.HabitRepository
 
@@ -16,4 +18,6 @@ class AppContainer(context: Context) {
     )
 
     val userPreferencesRepository: UserPreferencesRepository = UserPreferencesRepository(context)
+
+    val reminderScheduler: ReminderScheduler = AlarmManagerReminderScheduler(context)
 }
