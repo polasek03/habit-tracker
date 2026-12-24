@@ -1,0 +1,22 @@
+package com.example.habit_tracker.data.repository
+
+import com.example.habit_tracker.domain.model.Habit
+import com.example.habit_tracker.domain.model.HabitLog
+import kotlinx.coroutines.flow.Flow
+import java.time.LocalDate
+
+interface HabitRepository {
+    fun observeActiveHabits(): Flow<List<Habit>>
+    fun observeArchivedHabits(): Flow<List<Habit>>
+    fun observeHabitById(id: Long): Flow<Habit?>
+    fun observeLogsForDate(date: LocalDate): Flow<List<HabitLog>>
+    fun observeLogsInRange(startDate: LocalDate, endDate: LocalDate): Flow<List<HabitLog>>
+    fun observeLogsForHabit(habitId: Long): Flow<List<HabitLog>>
+    suspend fun getActiveHabitsOnce(): List<Habit>
+    suspend fun getLogsForDateOnce(date: LocalDate): List<HabitLog>
+    suspend fun createHabit(habit: Habit): Long
+    suspend fun updateHabit(habit: Habit)
+    suspend fun setHabitArchived(id: Long, archived: Boolean)
+    suspend fun deleteHabit(id: Long)
+    suspend fun toggleHabitCompletion(habitId: Long, date: LocalDate): Boolean
+}

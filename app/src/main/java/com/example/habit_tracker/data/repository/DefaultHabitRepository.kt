@@ -1,0 +1,80 @@
+package com.example.habit_tracker.data.repository
+
+import com.example.habit_tracker.data.local.dao.HabitDao
+import com.example.habit_tracker.data.local.dao.HabitLogDao
+import com.example.habit_tracker.data.local.entity.HabitLogEntity
+import com.example.habit_tracker.data.mapper.toDomain
+import com.example.habit_tracker.data.mapper.toEntity
+import com.example.habit_tracker.domain.model.Habit
+import com.example.habit_tracker.domain.model.HabitLog
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import java.time.LocalDate
+
+class DefaultHabitRepository(
+    private val habitDao: HabitDao,
+    private val habitLogDao: HabitLogDao
+) : HabitRepository {
+
+    override fun observeActiveHabits(): Flow<List<Habit>> =
+        habitDao.observeActiveHabits().map { entities -> entities.map { it.toDomain() } }
+
+    override fun observeArchivedHabits(): Flow<List<Habit>> =
+        habitDao.observeArchivedHabits().map { entities -> entities.map { it.toDomain() } }
+
+    override fun observeHabitById(id: Long): Flow<Habit?> =
+        habitDao.observeHabitById(id).map { it?.toDomain() }
+
+    override fun observeLogsForDate(date: LocalDate): Flow<List<HabitLog>> =
+        habitLogDao.observeLogsForDate(date.toEpochDay())
+            .map { entities -> entities.map { it.toDomain() } }
+
+    override fun observeLogsInRange(startDate: LocalDate, endDate: LocalDate): Flow<List<HabitLog>> =
+        habitLogDao.observeLogsInRange(startDate.toEpochDay(), endDate.toEpochDay())
+            .map { entities -> entities.map { it.toDomain() } }
+
+    override fun observeLogsForHabit(habitId: Long): Flow<List<HabitLog>> =
+        habitLogDao.observeLogsForHabit(habitId)
+            .map { entities -> entities.map { it.toDomain() } }
+
+    override suspend fun getActiveHabitsOnce(): List<Habit> =
+        habitDao.getActiveHabitsOnce().map { it.toDomain() }
+
+    override suspend fun getLogsForDateOnce(date: LocalDate): List<HabitLog> =
+        habitLogDao.getLogsForDateOnce(date.toEpochDay()).map { it.toDomain() }
+
+    override suspend fun createHabit(habit: Habit): Long =
+        habitDao.insertHabit(habit.toEntity())
+
+    override suspend fun updateHabit(habit: Habit) {
+        habitDao.updateHabit(habit.toEntity())
+    }
+
+    override suspend fun setHabitArchived(id: Long, archived: Boolean) {
+        habitDao.setArchived(id, archived)
+    }
+
+    override suspend fun deleteHabit(id: Long) {
+        habitDao.deleteHabitById(id)
+    }
+
+    override suspend fun toggleHabitCompletion(habitId: Long, date: LocalDate): Boolean {
+        val epochDay = date.toEpochDay()
+        val existing = habitLogDao.getLogForHabitAndDate(habitId, epochDay)
+        return if (existing != null && existing.isCompleted) {
+            habitLogDao.deleteLog(habitId, epochDay)
+            false
+        } else {
+            val log = HabitLogEntity(
+                id = existing?.id ?: 0,
+                habitId = habitId,
+                dateEpochDay = epochDay,
+                completedValue = 1.0,
+                isCompleted = true,
+                completedAtEpochMillis = System.currentTimeMillis()
+            )
+            habitLogDao.upsertLog(log)
+            true
+        }
+    }
+}
