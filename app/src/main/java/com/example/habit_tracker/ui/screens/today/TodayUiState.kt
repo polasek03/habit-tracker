@@ -1,0 +1,24 @@
+package com.example.habit_tracker.ui.screens.today
+
+import com.example.habit_tracker.domain.model.Habit
+import java.time.LocalDate
+
+data class TodayHabitItem(
+    val habit: Habit,
+    val isCompletedToday: Boolean,
+    val currentStreak: Int
+)
+
+data class TodayUiState(
+    val today: LocalDate = LocalDate.now(),
+    val scheduledToday: List<TodayHabitItem> = emptyList(),
+    val notScheduledToday: List<TodayHabitItem> = emptyList(),
+    val archivedHabits: List<Habit> = emptyList(),
+    val isLoading: Boolean = true
+) {
+    val completedCount: Int
+        get() = scheduledToday.count { it.isCompletedToday }
+
+    val totalScheduledCount: Int
+        get() = scheduledToday.size
+}
