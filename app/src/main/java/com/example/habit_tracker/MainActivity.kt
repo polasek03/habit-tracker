@@ -26,7 +26,9 @@ class MainActivity : ComponentActivity() {
                 themeMode = prefs.themeMode,
                 dynamicColor = prefs.useDynamicColor
             ) {
-                HabitTrackerApp()
+                HabitTrackerApp(
+                    appContainer = (application as HabitTrackerApplication).container
+                )
             }
         }
     }

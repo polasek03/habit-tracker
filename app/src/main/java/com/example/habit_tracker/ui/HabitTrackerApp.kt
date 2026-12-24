@@ -11,19 +11,23 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.example.habit_tracker.di.AppContainer
 import com.example.habit_tracker.ui.navigation.AppDestination
 import com.example.habit_tracker.ui.screens.settings.SettingsScreen
 import com.example.habit_tracker.ui.screens.stats.StatsScreen
 import com.example.habit_tracker.ui.screens.today.TodayScreen
+import com.example.habit_tracker.ui.screens.today.TodayViewModel
 
 @Composable
 fun HabitTrackerApp(
+    appContainer: AppContainer,
     modifier: Modifier = Modifier
 ) {
     val navController = rememberNavController()
@@ -72,7 +76,10 @@ fun HabitTrackerApp(
                 .consumeWindowInsets(innerPadding)
         ) {
             composable(AppDestination.Today.route) {
-                TodayScreen()
+                val todayViewModel: TodayViewModel = viewModel(
+                    factory = TodayViewModel.factory(appContainer.habitRepository)
+                )
+                TodayScreen(viewModel = todayViewModel)
             }
             composable(AppDestination.Stats.route) {
                 StatsScreen()
