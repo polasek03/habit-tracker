@@ -43,7 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.habit_tracker.domain.logic.HabitHeatmapStats
+import com.example.habit_tracker.ui.screens.stats.HabitHeatmapStats
 import com.example.habit_tracker.domain.logic.ScheduleUtils
 import java.time.DayOfWeek
 import java.time.LocalDate

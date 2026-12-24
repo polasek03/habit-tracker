@@ -22,6 +22,7 @@ import com.example.habit_tracker.di.AppContainer
 import com.example.habit_tracker.ui.navigation.AppDestination
 import com.example.habit_tracker.ui.screens.settings.SettingsScreen
 import com.example.habit_tracker.ui.screens.stats.StatsScreen
+import com.example.habit_tracker.ui.screens.stats.StatsViewModel
 import com.example.habit_tracker.ui.screens.today.TodayScreen
 import com.example.habit_tracker.ui.screens.today.TodayViewModel
 
@@ -82,7 +83,13 @@ fun HabitTrackerApp(
                 TodayScreen(viewModel = todayViewModel)
             }
             composable(AppDestination.Stats.route) {
-                StatsScreen()
+                val statsViewModel: StatsViewModel = viewModel(
+                    factory = StatsViewModel.factory(
+                        habitRepository = appContainer.habitRepository,
+                        userPreferencesRepository = appContainer.userPreferencesRepository
+                    )
+                )
+                StatsScreen(viewModel = statsViewModel)
             }
             composable(AppDestination.Settings.route) {
                 SettingsScreen()
