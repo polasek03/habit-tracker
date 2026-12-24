@@ -3,6 +3,8 @@ package com.example.habit_tracker.ui.screens.today
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.example.habit_tracker.data.reminder.NoOpReminderScheduler
+import com.example.habit_tracker.data.reminder.ReminderScheduler
 import com.example.habit_tracker.data.repository.HabitRepository
 import com.example.habit_tracker.domain.logic.ScheduleUtils
 import com.example.habit_tracker.domain.logic.StreakCalculator
@@ -10,14 +12,17 @@ import com.example.habit_tracker.domain.model.Habit
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.LocalTime
 
 class TodayViewModel(
     private val habitRepository: HabitRepository,
-    private val todayProvider: () -> LocalDate = { LocalDate.now() }
+    private val todayProvider: () -> LocalDate = { LocalDate.now() },
+    private val reminderScheduler: ReminderScheduler = NoOpReminderScheduler
 ) : ViewModel() {
 
     private val today: LocalDate = todayProvider()
@@ -77,7 +82,8 @@ class TodayViewModel(
         name: String,
         description: String,
         colorHex: Long,
-        scheduledDays: Set<DayOfWeek>
+        scheduledDays: Set<DayOfWeek>,
+        reminderTime: LocalTime? = null
     ) {
         val trimmedName = name.trim()
         val trimmedDescription = description.trim()
@@ -85,24 +91,28 @@ class TodayViewModel(
 
         viewModelScope.launch {
             if (existingHabit == null) {
-                habitRepository.createHabit(
-                    Habit(
-                        name = trimmedName,
-                        description = trimmedDescription,
-                        colorHex = colorHex,
-                        scheduledDays = scheduledDays,
-                        createdAt = today
-                    )
+                val newHabit = Habit(
+                    name = trimmedName,
+                    description = trimmedDescription,
+                    colorHex = colorHex,
+                    scheduledDays = scheduledDays,
+                    reminderTime = reminderTime,
+                    createdAt = today
                 )
+                val newId = habitRepository.createHabit(newHabit)
+                if (reminderTime != null) {
+                    reminderScheduler.scheduleReminder(newHabit.copy(id = newId))
+                }
             } else {
-                habitRepository.updateHabit(
-                    existingHabit.copy(
-                        name = trimmedName,
-                        description = trimmedDescription,
-                        colorHex = colorHex,
-                        scheduledDays = scheduledDays
-                    )
+                val updated = existingHabit.copy(
+                    name = trimmedName,
+                    description = trimmedDescription,
+                    colorHex = colorHex,
+                    scheduledDays = scheduledDays,
+                    reminderTime = reminderTime
                 )
+                habitRepository.updateHabit(updated)
+                reminderScheduler.scheduleReminder(updated)
             }
         }
     }
@@ -110,27 +120,39 @@ class TodayViewModel(
     fun archiveHabit(habitId: Long) {
         viewModelScope.launch {
             habitRepository.setHabitArchived(habitId, true)
+            reminderScheduler.cancelReminder(habitId)
         }
     }
 
     fun unarchiveHabit(habitId: Long) {
         viewModelScope.launch {
             habitRepository.setHabitArchived(habitId, false)
+            val habit = habitRepository.observeHabitById(habitId).firstOrNull()
+            if (habit != null && habit.reminderTime != null) {
+                reminderScheduler.scheduleReminder(habit)
+            }
         }
     }
 
     fun deleteHabit(habitId: Long) {
         viewModelScope.launch {
+            reminderScheduler.cancelReminder(habitId)
             habitRepository.deleteHabit(habitId)
         }
     }
 
     companion object {
-        fun factory(habitRepository: HabitRepository): ViewModelProvider.Factory =
+        fun factory(
+            habitRepository: HabitRepository,
+            reminderScheduler: ReminderScheduler = NoOpReminderScheduler
+        ): ViewModelProvider.Factory =
             object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
                 override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                    return TodayViewModel(habitRepository) as T
+                    return TodayViewModel(
+                        habitRepository = habitRepository,
+                        reminderScheduler = reminderScheduler
+                    ) as T
                 }
             }
     }

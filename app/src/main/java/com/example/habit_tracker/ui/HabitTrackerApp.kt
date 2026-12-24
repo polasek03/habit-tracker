@@ -78,7 +78,10 @@ fun HabitTrackerApp(
         ) {
             composable(AppDestination.Today.route) {
                 val todayViewModel: TodayViewModel = viewModel(
-                    factory = TodayViewModel.factory(appContainer.habitRepository)
+                    factory = TodayViewModel.factory(
+                        habitRepository = appContainer.habitRepository,
+                        reminderScheduler = appContainer.reminderScheduler
+                    )
                 )
                 TodayScreen(viewModel = todayViewModel)
             }

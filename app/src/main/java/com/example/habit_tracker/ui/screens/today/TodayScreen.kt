@@ -307,13 +307,14 @@ fun TodayScreen(
                 showAddEditSheet = false
                 editingHabit = null
             },
-            onSave = { name, description, colorHex, scheduledDays ->
+            onSave = { name, description, colorHex, scheduledDays, reminderTime ->
                 viewModel.saveHabit(
                     existingHabit = editingHabit,
                     name = name,
                     description = description,
                     colorHex = colorHex,
-                    scheduledDays = scheduledDays
+                    scheduledDays = scheduledDays,
+                    reminderTime = reminderTime
                 )
                 showAddEditSheet = false
                 editingHabit = null
