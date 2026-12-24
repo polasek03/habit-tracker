@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import com.example.habit_tracker.data.local.HabitTrackerDatabase
 import com.example.habit_tracker.data.local.entity.HabitLogEntity
+import com.example.habit_tracker.widget.WidgetUpdater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -35,6 +36,7 @@ class MarkHabitDoneReceiver : BroadcastReceiver() {
                         )
                     }
                     NotificationHelper.cancelHabitNotification(context, habitId)
+                    WidgetUpdater.refreshHabitWidgets(context)
                 }
             } finally {
                 pendingResult.finish()

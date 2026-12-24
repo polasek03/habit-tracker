@@ -7,6 +7,7 @@ import com.example.habit_tracker.data.reminder.AlarmManagerReminderScheduler
 import com.example.habit_tracker.data.reminder.ReminderScheduler
 import com.example.habit_tracker.data.repository.DefaultHabitRepository
 import com.example.habit_tracker.data.repository.HabitRepository
+import com.example.habit_tracker.widget.WidgetUpdater
 
 class AppContainer(context: Context) {
 
@@ -14,7 +15,8 @@ class AppContainer(context: Context) {
 
     val habitRepository: HabitRepository = DefaultHabitRepository(
         habitDao = database.habitDao(),
-        habitLogDao = database.habitLogDao()
+        habitLogDao = database.habitLogDao(),
+        onDataChanged = { WidgetUpdater.refreshHabitWidgets(context) }
     )
 
     val userPreferencesRepository: UserPreferencesRepository = UserPreferencesRepository(context)
