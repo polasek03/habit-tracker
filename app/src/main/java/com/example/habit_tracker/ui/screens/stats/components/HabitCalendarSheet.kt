@@ -39,6 +39,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -64,6 +66,7 @@ fun HabitCalendarSheet(
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val haptic = LocalHapticFeedback.current
     val currentMonth = remember(today) { YearMonth.from(today) }
     var displayedMonth by remember(stats.habit.id) { mutableStateOf(currentMonth) }
 
@@ -222,7 +225,10 @@ fun HabitCalendarSheet(
                                     isScheduled = isScheduled,
                                     isToday = isToday,
                                     isFuture = isFuture,
-                                    onClick = { onToggleDate(date) },
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onToggleDate(date)
+                                    },
                                     modifier = Modifier.weight(1f)
                                 )
                             }

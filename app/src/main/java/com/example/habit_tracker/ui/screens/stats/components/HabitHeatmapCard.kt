@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
@@ -28,10 +27,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.habit_tracker.ui.screens.stats.HabitHeatmapStats
+import com.example.habit_tracker.ui.theme.HabitIcons
 import java.time.LocalDate
 
 @Composable
@@ -44,6 +46,7 @@ fun HabitHeatmapCard(
 ) {
     val habitColor = remember(stats.habit.colorHex) { Color(stats.habit.colorHex) }
     val completionPercent = (stats.completionRate30d * 100).toInt()
+    val haptic = LocalHapticFeedback.current
 
     val checkBgColor by animateColorAsState(
         targetValue = if (stats.isCompletedToday) {
@@ -81,11 +84,11 @@ fun HabitHeatmapCard(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(10.dp)
-                                .clip(CircleShape)
-                                .background(habitColor)
+                        Icon(
+                            imageVector = HabitIcons.iconFor(stats.habit.iconName),
+                            contentDescription = null,
+                            tint = habitColor,
+                            modifier = Modifier.size(20.dp)
                         )
                         Text(
                             text = stats.habit.name,
@@ -126,7 +129,10 @@ fun HabitHeatmapCard(
                     modifier = Modifier
                         .size(44.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .clickable(onClick = onToggleToday),
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onToggleToday()
+                        },
                     contentAlignment = Alignment.Center
                 ) {
                     Box(
