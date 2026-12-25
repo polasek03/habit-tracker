@@ -14,13 +14,17 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import com.example.habit_tracker.data.backup.HabitBackupManager
 import com.example.habit_tracker.di.AppContainer
 import com.example.habit_tracker.ui.navigation.AppDestination
+import com.example.habit_tracker.ui.screens.detail.HabitDetailScreen
+import com.example.habit_tracker.ui.screens.detail.HabitDetailViewModel
 import com.example.habit_tracker.ui.screens.settings.SettingsScreen
 import com.example.habit_tracker.ui.screens.settings.SettingsViewModel
 import com.example.habit_tracker.ui.screens.stats.StatsScreen
@@ -36,36 +40,39 @@ fun HabitTrackerApp(
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = navBackStackEntry?.destination
+    val showBottomBar = currentDestination?.route in AppDestination.entries.map { it.route }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
         bottomBar = {
-            NavigationBar {
-                AppDestination.entries.forEach { destination ->
-                    val selected = currentDestination?.hierarchy?.any {
-                        it.route == destination.route
-                    } == true
-                    NavigationBarItem(
-                        selected = selected,
-                        onClick = {
-                            navController.navigate(destination.route) {
-                                popUpTo(navController.graph.findStartDestination().id) {
-                                    saveState = true
+            if (showBottomBar) {
+                NavigationBar {
+                    AppDestination.entries.forEach { destination ->
+                        val selected = currentDestination?.hierarchy?.any {
+                            it.route == destination.route
+                        } == true
+                        NavigationBarItem(
+                            selected = selected,
+                            onClick = {
+                                navController.navigate(destination.route) {
+                                    popUpTo(navController.graph.findStartDestination().id) {
+                                        saveState = true
+                                    }
+                                    launchSingleTop = true
+                                    restoreState = true
                                 }
-                                launchSingleTop = true
-                                restoreState = true
+                            },
+                            icon = {
+                                Icon(
+                                    imageVector = destination.icon,
+                                    contentDescription = destination.label
+                                )
+                            },
+                            label = {
+                                Text(text = destination.label)
                             }
-                        },
-                        icon = {
-                            Icon(
-                                imageVector = destination.icon,
-                                contentDescription = destination.label
-                            )
-                        },
-                        label = {
-                            Text(text = destination.label)
-                        }
-                    )
+                        )
+                    }
                 }
             }
         }
@@ -85,7 +92,28 @@ fun HabitTrackerApp(
                         reminderScheduler = appContainer.reminderScheduler
                     )
                 )
-                TodayScreen(viewModel = todayViewModel)
+                TodayScreen(
+                    viewModel = todayViewModel,
+                    onHabitClick = { habitId -> navController.navigate("habit_detail/$habitId") }
+                )
+            }
+            composable(
+                route = "habit_detail/{habitId}",
+                arguments = listOf(navArgument("habitId") { type = NavType.LongType })
+            ) { backStackEntry ->
+                val habitId = backStackEntry.arguments?.getLong("habitId") ?: return@composable
+                val detailViewModel: HabitDetailViewModel = viewModel(
+                    factory = HabitDetailViewModel.factory(
+                        habitId = habitId,
+                        habitRepository = appContainer.habitRepository,
+                        userPreferencesRepository = appContainer.userPreferencesRepository,
+                        reminderScheduler = appContainer.reminderScheduler
+                    )
+                )
+                HabitDetailScreen(
+                    viewModel = detailViewModel,
+                    onBack = { navController.popBackStack() }
+                )
             }
             composable(AppDestination.Stats.route) {
                 val statsViewModel: StatsViewModel = viewModel(
