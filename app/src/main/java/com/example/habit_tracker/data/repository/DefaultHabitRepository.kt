@@ -66,6 +66,13 @@ class DefaultHabitRepository(
         onDataChanged()
     }
 
+    override suspend fun updateHabitOrders(orderedIds: List<Long>) {
+        orderedIds.forEachIndexed { index, id ->
+            habitDao.updateSortOrder(id, index)
+        }
+        onDataChanged()
+    }
+
     override suspend fun deleteHabit(id: Long) {
         habitDao.deleteHabitById(id)
         onDataChanged()

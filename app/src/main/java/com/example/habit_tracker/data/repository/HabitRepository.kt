@@ -19,6 +19,7 @@ interface HabitRepository {
     suspend fun createHabit(habit: Habit): Long
     suspend fun updateHabit(habit: Habit)
     suspend fun setHabitArchived(id: Long, archived: Boolean)
+    suspend fun updateHabitOrders(orderedIds: List<Long>)
     suspend fun deleteHabit(id: Long)
     suspend fun toggleHabitCompletion(habitId: Long, date: LocalDate): Boolean
     suspend fun insertLogDirect(log: HabitLog)

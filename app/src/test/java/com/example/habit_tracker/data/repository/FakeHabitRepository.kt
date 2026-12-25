@@ -75,6 +75,16 @@ class FakeHabitRepository : HabitRepository {
         }
     }
 
+    override suspend fun updateHabitOrders(orderedIds: List<Long>) {
+        val orderById = orderedIds.withIndex().associate { (index, id) -> id to index }
+        habitsFlow.update { habits ->
+            habits.map { existing ->
+                val newOrder = orderById[existing.id]
+                if (newOrder != null) existing.copy(sortOrder = newOrder) else existing
+            }
+        }
+    }
+
     override suspend fun deleteHabit(id: Long) {
         habitsFlow.update { habits -> habits.filterNot { it.id == id } }
         logsFlow.update { logs -> logs.filterNot { it.habitId == id } }
