@@ -348,6 +348,72 @@ class TodayViewModelTest {
         collectJob.cancel()
     }
 
+    @Test
+    fun reorderScheduledHabits_persistsNewOrderInScheduledToday() = runTest {
+        val collectJob = launch(testDispatcher) { viewModel.uiState.collect() }
+
+        val firstId = repository.createHabit(
+            Habit(
+                name = "First",
+                scheduledDays = setOf(DayOfWeek.THURSDAY),
+                sortOrder = 0,
+                createdAt = today
+            )
+        )
+        val secondId = repository.createHabit(
+            Habit(
+                name = "Second",
+                scheduledDays = setOf(DayOfWeek.THURSDAY),
+                sortOrder = 1,
+                createdAt = today
+            )
+        )
+        val thirdId = repository.createHabit(
+            Habit(
+                name = "Third",
+                scheduledDays = setOf(DayOfWeek.THURSDAY),
+                sortOrder = 2,
+                createdAt = today
+            )
+        )
+        advanceUntilIdle()
+
+        assertEquals(
+            listOf(firstId, secondId, thirdId),
+            viewModel.uiState.value.scheduledToday.map { it.habit.id }
+        )
+
+        viewModel.reorderScheduledHabits(listOf(thirdId, firstId, secondId))
+        advanceUntilIdle()
+
+        assertEquals(
+            listOf(thirdId, firstId, secondId),
+            viewModel.uiState.value.scheduledToday.map { it.habit.id }
+        )
+
+        collectJob.cancel()
+    }
+
+    @Test
+    fun saveHabit_withCustomIconName_persistsOnCreate() = runTest {
+        val collectJob = launch(testDispatcher) { viewModel.uiState.collect() }
+
+        viewModel.saveHabit(
+            existingHabit = null,
+            name = "Gym Workout",
+            description = "Upper body",
+            colorHex = 0xFF336699,
+            scheduledDays = setOf(DayOfWeek.THURSDAY),
+            iconName = "fitness_center"
+        )
+        advanceUntilIdle()
+
+        val created = viewModel.uiState.value.scheduledToday.single().habit
+        assertEquals("fitness_center", created.iconName)
+
+        collectJob.cancel()
+    }
+
     private class FakeReminderScheduler : ReminderScheduler {
         val scheduledHabits: MutableList<Habit> = mutableListOf()
         val cancelledHabitIds: MutableList<Long> = mutableListOf()
