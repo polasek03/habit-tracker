@@ -27,6 +27,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.MoreVert
@@ -49,11 +50,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.habit_tracker.ui.screens.today.TodayHabitItem
+import com.example.habit_tracker.ui.theme.HabitIcons
 import java.time.DayOfWeek
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
@@ -92,13 +96,19 @@ fun HabitCard(
     onEdit: () -> Unit,
     onArchive: () -> Unit,
     onDelete: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit = {},
+    isReorderMode: Boolean = false,
+    dragHandleModifier: Modifier = Modifier
 ) {
     val habitColor = Color(item.habit.colorHex)
     val isCompleted = item.isCompletedToday && showCheckButton
+    val haptic = LocalHapticFeedback.current
     var menuExpanded by remember { mutableStateOf(false) }
 
     ElevatedCard(
+        onClick = onClick,
+        enabled = !isReorderMode,
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.elevatedCardColors(
@@ -119,10 +129,26 @@ fun HabitCard(
                     .background(if (isCompleted) habitColor.copy(alpha = 0.55f) else habitColor)
             )
 
+            Box(
+                modifier = Modifier
+                    .padding(start = 12.dp)
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(habitColor.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = HabitIcons.iconFor(item.habit.iconName),
+                    contentDescription = null,
+                    tint = habitColor,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
+                    .padding(start = 10.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Text(
@@ -218,114 +244,132 @@ fun HabitCard(
                 }
             }
 
-            Row(
-                modifier = Modifier.padding(end = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (showCheckButton) {
-                    val circleFill by animateColorAsState(
-                        targetValue = if (item.isCompletedToday) habitColor else Color.Transparent,
-                        label = "habitCheckFill"
+            if (isReorderMode) {
+                Box(
+                    modifier = dragHandleModifier
+                        .size(44.dp)
+                        .padding(end = 4.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.DragHandle,
+                        contentDescription = "Drag to reorder",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    val circleBorder by animateColorAsState(
-                        targetValue = if (item.isCompletedToday) habitColor else habitColor.copy(alpha = 0.65f),
-                        label = "habitCheckBorder"
-                    )
+                }
+            } else {
+                Row(
+                    modifier = Modifier.padding(end = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (showCheckButton) {
+                        val circleFill by animateColorAsState(
+                            targetValue = if (item.isCompletedToday) habitColor else Color.Transparent,
+                            label = "habitCheckFill"
+                        )
+                        val circleBorder by animateColorAsState(
+                            targetValue = if (item.isCompletedToday) habitColor else habitColor.copy(alpha = 0.65f),
+                            label = "habitCheckBorder"
+                        )
 
-                    Box(
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .clickable(
-                                role = Role.Checkbox,
-                                onClick = onToggle
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
                         Box(
                             modifier = Modifier
-                                .size(28.dp)
+                                .size(44.dp)
                                 .clip(CircleShape)
-                                .background(circleFill)
-                                .border(width = 2.dp, color = circleBorder, shape = CircleShape),
+                                .clickable(
+                                    role = Role.Checkbox,
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onToggle()
+                                    }
+                                ),
                             contentAlignment = Alignment.Center
                         ) {
-                            androidx.compose.animation.AnimatedVisibility(
-                                visible = item.isCompletedToday,
-                                enter = scaleIn() + fadeIn(),
-                                exit = scaleOut() + fadeOut()
+                            Box(
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .clip(CircleShape)
+                                    .background(circleFill)
+                                    .border(width = 2.dp, color = circleBorder, shape = CircleShape),
+                                contentAlignment = Alignment.Center
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Check,
-                                    contentDescription = "Completed",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(18.dp)
-                                )
+                                androidx.compose.animation.AnimatedVisibility(
+                                    visible = item.isCompletedToday,
+                                    enter = scaleIn() + fadeIn(),
+                                    exit = scaleOut() + fadeOut()
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Check,
+                                        contentDescription = "Completed",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
                             }
                         }
-                    }
-                } else {
-                    Spacer(modifier = Modifier.width(4.dp))
-                }
-
-                Box {
-                    IconButton(onClick = { menuExpanded = true }) {
-                        Icon(
-                            imageVector = Icons.Rounded.MoreVert,
-                            contentDescription = "More options",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                    } else {
+                        Spacer(modifier = Modifier.width(4.dp))
                     }
 
-                    DropdownMenu(
-                        expanded = menuExpanded,
-                        onDismissRequest = { menuExpanded = false }
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text("Edit") },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Rounded.Edit,
-                                    contentDescription = null
-                                )
-                            },
-                            onClick = {
-                                menuExpanded = false
-                                onEdit()
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Archive") },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Rounded.Archive,
-                                    contentDescription = null
-                                )
-                            },
-                            onClick = {
-                                menuExpanded = false
-                                onArchive()
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    text = "Delete",
-                                    color = MaterialTheme.colorScheme.error
-                                )
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Rounded.Delete,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.error
-                                )
-                            },
-                            onClick = {
-                                menuExpanded = false
-                                onDelete()
-                            }
-                        )
+                    Box {
+                        IconButton(onClick = { menuExpanded = true }) {
+                            Icon(
+                                imageVector = Icons.Rounded.MoreVert,
+                                contentDescription = "More options",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+
+                        DropdownMenu(
+                            expanded = menuExpanded,
+                            onDismissRequest = { menuExpanded = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("Edit") },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Edit,
+                                        contentDescription = null
+                                    )
+                                },
+                                onClick = {
+                                    menuExpanded = false
+                                    onEdit()
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Archive") },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Archive,
+                                        contentDescription = null
+                                    )
+                                },
+                                onClick = {
+                                    menuExpanded = false
+                                    onArchive()
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = "Delete",
+                                        color = MaterialTheme.colorScheme.error
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Delete,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.error
+                                    )
+                                },
+                                onClick = {
+                                    menuExpanded = false
+                                    onDelete()
+                                }
+                            )
+                        }
                     }
                 }
             }

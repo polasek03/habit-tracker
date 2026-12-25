@@ -1,6 +1,7 @@
 package com.example.habit_tracker.ui.screens.today
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -12,10 +13,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Inventory2
+import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
@@ -37,7 +41,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -45,8 +52,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.habit_tracker.domain.model.Habit
 import com.example.habit_tracker.ui.screens.today.components.AddEditHabitSheet
@@ -63,7 +76,8 @@ private val DateSubtitleFormatter: DateTimeFormatter =
 @Composable
 fun TodayScreen(
     viewModel: TodayViewModel,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onHabitClick: (Long) -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
@@ -71,6 +85,20 @@ fun TodayScreen(
     var editingHabit by remember { mutableStateOf<Habit?>(null) }
     var showArchivedSheet by remember { mutableStateOf(false) }
     var habitPendingDelete by remember { mutableStateOf<Habit?>(null) }
+    var isReorderMode by remember { mutableStateOf(false) }
+    val reorderItems = remember { mutableStateListOf<TodayHabitItem>() }
+    var draggingIndex by remember { mutableStateOf<Int?>(null) }
+    var dragOffsetY by remember { mutableFloatStateOf(0f) }
+
+    LaunchedEffect(isReorderMode, uiState.scheduledToday) {
+        if (!isReorderMode) {
+            reorderItems.clear()
+            reorderItems.addAll(uiState.scheduledToday)
+        }
+    }
+
+    val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current
 
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
@@ -105,6 +133,22 @@ fun TodayScreen(
                     }
                 },
                 actions = {
+                    if (uiState.scheduledToday.size > 1) {
+                        IconButton(onClick = { isReorderMode = !isReorderMode }) {
+                            Icon(
+                                imageVector = if (isReorderMode) {
+                                    Icons.Rounded.Check
+                                } else {
+                                    Icons.Rounded.SwapVert
+                                },
+                                contentDescription = if (isReorderMode) {
+                                    "Done reordering"
+                                } else {
+                                    "Reorder habits"
+                                }
+                            )
+                        }
+                    }
                     IconButton(onClick = { showArchivedSheet = true }) {
                         if (uiState.archivedHabits.isNotEmpty()) {
                             BadgedBox(
@@ -130,18 +174,20 @@ fun TodayScreen(
             )
         },
         floatingActionButton = {
-            FloatingActionButton(
-                onClick = {
-                    editingHabit = null
-                    showAddEditSheet = true
-                },
-                containerColor = MaterialTheme.colorScheme.tertiary,
-                contentColor = MaterialTheme.colorScheme.onTertiary
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Add,
-                    contentDescription = "Add habit"
-                )
+            if (!isReorderMode) {
+                FloatingActionButton(
+                    onClick = {
+                        editingHabit = null
+                        showAddEditSheet = true
+                    },
+                    containerColor = MaterialTheme.colorScheme.tertiary,
+                    contentColor = MaterialTheme.colorScheme.onTertiary
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = "Add habit"
+                    )
+                }
             }
         }
     ) { innerPadding ->
@@ -251,6 +297,67 @@ fun TodayScreen(
                                 .padding(vertical = 20.dp)
                         )
                     }
+                } else if (isReorderMode) {
+                    itemsIndexed(
+                        items = reorderItems,
+                        key = { _, item -> item.habit.id }
+                    ) { index, item ->
+                        val isDragging = draggingIndex == index
+                        val dragHandleModifier = Modifier.pointerInput(item.habit.id) {
+                            detectDragGestures(
+                                onDragStart = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    draggingIndex = reorderItems.indexOfFirst { it.habit.id == item.habit.id }
+                                    dragOffsetY = 0f
+                                },
+                                onDrag = { change, dragAmount ->
+                                    change.consume()
+                                    val currentIdx = draggingIndex ?: return@detectDragGestures
+                                    dragOffsetY += dragAmount.y
+                                    val threshold = with(density) { 68.dp.toPx() }
+                                    if (dragOffsetY > threshold && currentIdx < reorderItems.lastIndex) {
+                                        val moved = reorderItems.removeAt(currentIdx)
+                                        reorderItems.add(currentIdx + 1, moved)
+                                        draggingIndex = currentIdx + 1
+                                        dragOffsetY -= threshold
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    } else if (dragOffsetY < -threshold && currentIdx > 0) {
+                                        val moved = reorderItems.removeAt(currentIdx)
+                                        reorderItems.add(currentIdx - 1, moved)
+                                        draggingIndex = currentIdx - 1
+                                        dragOffsetY += threshold
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
+                                },
+                                onDragEnd = {
+                                    draggingIndex = null
+                                    dragOffsetY = 0f
+                                    viewModel.reorderScheduledHabits(reorderItems.map { it.habit.id })
+                                },
+                                onDragCancel = {
+                                    draggingIndex = null
+                                    dragOffsetY = 0f
+                                }
+                            )
+                        }
+                        HabitCard(
+                            item = item,
+                            showCheckButton = true,
+                            onToggle = {},
+                            onEdit = {},
+                            onArchive = {},
+                            onDelete = {},
+                            isReorderMode = true,
+                            dragHandleModifier = dragHandleModifier,
+                            modifier = Modifier
+                                .zIndex(if (isDragging) 1f else 0f)
+                                .graphicsLayer {
+                                    translationY = if (isDragging) dragOffsetY else 0f
+                                    scaleX = if (isDragging) 1.02f else 1f
+                                    scaleY = if (isDragging) 1.02f else 1f
+                                }
+                        )
+                    }
                 } else {
                     items(
                         items = uiState.scheduledToday,
@@ -265,7 +372,8 @@ fun TodayScreen(
                                 showAddEditSheet = true
                             },
                             onArchive = { onArchiveHabit(item.habit) },
-                            onDelete = { habitPendingDelete = item.habit }
+                            onDelete = { habitPendingDelete = item.habit },
+                            onClick = { onHabitClick(item.habit.id) }
                         )
                     }
                 }
@@ -292,7 +400,8 @@ fun TodayScreen(
                                 showAddEditSheet = true
                             },
                             onArchive = { onArchiveHabit(item.habit) },
-                            onDelete = { habitPendingDelete = item.habit }
+                            onDelete = { habitPendingDelete = item.habit },
+                            onClick = { onHabitClick(item.habit.id) }
                         )
                     }
                 }
@@ -307,14 +416,15 @@ fun TodayScreen(
                 showAddEditSheet = false
                 editingHabit = null
             },
-            onSave = { name, description, colorHex, scheduledDays, reminderTime ->
+            onSave = { name, description, colorHex, scheduledDays, reminderTime, iconName ->
                 viewModel.saveHabit(
                     existingHabit = editingHabit,
                     name = name,
                     description = description,
                     colorHex = colorHex,
                     scheduledDays = scheduledDays,
-                    reminderTime = reminderTime
+                    reminderTime = reminderTime,
+                    iconName = iconName
                 )
                 showAddEditSheet = false
                 editingHabit = null

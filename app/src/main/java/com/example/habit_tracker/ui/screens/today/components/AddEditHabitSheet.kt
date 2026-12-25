@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
@@ -56,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.example.habit_tracker.domain.model.Habit
 import com.example.habit_tracker.ui.theme.HabitColorPresets
+import com.example.habit_tracker.ui.theme.HabitIcons
 import java.time.DayOfWeek
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -94,7 +96,8 @@ fun AddEditHabitSheet(
         description: String,
         colorHex: Long,
         scheduledDays: Set<DayOfWeek>,
-        reminderTime: LocalTime?
+        reminderTime: LocalTime?,
+        iconName: String
     ) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -104,6 +107,9 @@ fun AddEditHabitSheet(
     var description by remember(existingHabit) { mutableStateOf(existingHabit?.description.orEmpty()) }
     var selectedColorHex by remember(existingHabit) {
         mutableLongStateOf(existingHabit?.colorHex ?: HabitColorPresets.first())
+    }
+    var selectedIconName by remember(existingHabit?.id) {
+        mutableStateOf(existingHabit?.iconName ?: "check_circle")
     }
     var selectedDays by remember(existingHabit) {
         mutableStateOf(existingHabit?.scheduledDays ?: AllDays)
@@ -305,6 +311,49 @@ fun AddEditHabitSheet(
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "Icon",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    HabitIcons.options.forEach { option ->
+                        val isSelected = option.name == selectedIconName
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(
+                                    if (isSelected) {
+                                        Color(selectedColorHex)
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceVariant
+                                    }
+                                )
+                                .clickable { selectedIconName = option.name },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = option.icon,
+                                contentDescription = option.label,
+                                tint = if (isSelected) {
+                                    Color.White
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -411,7 +460,8 @@ fun AddEditHabitSheet(
                                 description.trim(),
                                 selectedColorHex,
                                 selectedDays,
-                                if (reminderEnabled) reminderTime else null
+                                if (reminderEnabled) reminderTime else null,
+                                selectedIconName
                             )
                         }
                     }

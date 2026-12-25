@@ -83,7 +83,8 @@ class TodayViewModel(
         description: String,
         colorHex: Long,
         scheduledDays: Set<DayOfWeek>,
-        reminderTime: LocalTime? = null
+        reminderTime: LocalTime? = null,
+        iconName: String = existingHabit?.iconName ?: "check_circle"
     ) {
         val trimmedName = name.trim()
         val trimmedDescription = description.trim()
@@ -95,8 +96,10 @@ class TodayViewModel(
                     name = trimmedName,
                     description = trimmedDescription,
                     colorHex = colorHex,
+                    iconName = iconName,
                     scheduledDays = scheduledDays,
                     reminderTime = reminderTime,
+                    sortOrder = uiState.value.scheduledToday.size + uiState.value.notScheduledToday.size,
                     createdAt = today
                 )
                 val newId = habitRepository.createHabit(newHabit)
@@ -108,12 +111,21 @@ class TodayViewModel(
                     name = trimmedName,
                     description = trimmedDescription,
                     colorHex = colorHex,
+                    iconName = iconName,
                     scheduledDays = scheduledDays,
                     reminderTime = reminderTime
                 )
                 habitRepository.updateHabit(updated)
                 reminderScheduler.scheduleReminder(updated)
             }
+        }
+    }
+
+    fun reorderScheduledHabits(orderedScheduledIds: List<Long>) {
+        viewModelScope.launch {
+            habitRepository.updateHabitOrders(
+                orderedScheduledIds + uiState.value.notScheduledToday.map { it.habit.id }
+            )
         }
     }
 
