@@ -7,6 +7,7 @@ import com.example.habit_tracker.data.preferences.UserPreferencesRepository
 import com.example.habit_tracker.data.repository.HabitRepository
 import com.example.habit_tracker.domain.logic.HeatmapCalculator
 import com.example.habit_tracker.domain.logic.StreakCalculator
+import com.example.habit_tracker.domain.model.HabitType
 import com.example.habit_tracker.domain.model.UserPreferences
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -34,8 +35,10 @@ class StatsViewModel(
         preferencesFlow
     ) { activeHabits, logs, prefs ->
         val activeHabitIds = activeHabits.mapTo(hashSetOf()) { it.id }
-        val activeCompletedLogs = logs.filter { it.isCompleted && it.habitId in activeHabitIds }
+        val activeLogs = logs.filter { it.habitId in activeHabitIds }
+        val activeCompletedLogs = activeLogs.filter { it.isCompleted }
 
+        val logsByHabit = activeLogs.groupBy { it.habitId }
         val completedDatesByHabit: Map<Long, Set<LocalDate>> = activeCompletedLogs
             .groupBy(
                 keySelector = { it.habitId },
@@ -47,11 +50,20 @@ class StatsViewModel(
         val yearStart = today.minusDays(364)
 
         val habitStats = activeHabits.map { habit ->
+            val habitLogs = logsByHabit[habit.id].orEmpty()
             val completedDates = completedDatesByHabit[habit.id].orEmpty()
-            val streakStats = StreakCalculator.calculateStreaks(
-                scheduledDays = habit.scheduledDays,
+            val todayLog = habitLogs.firstOrNull { it.date == today }
+            val completedValueToday = todayLog?.completedValue ?: 0.0
+            val weeklyCompletedCount = StreakCalculator.completionsInCurrentWeek(
                 completedDates = completedDates,
-                today = today
+                today = today,
+                weekStartDay = prefs.weekStartDay
+            )
+            val streakStats = StreakCalculator.calculateStreaks(
+                habit = habit,
+                completedDates = completedDates,
+                today = today,
+                weekStartDay = prefs.weekStartDay
             )
             val completionRate30d = HeatmapCalculator.calculateCompletionRate(
                 scheduledDays = habit.scheduledDays,
@@ -59,14 +71,26 @@ class StatsViewModel(
                 startDate = thirtyDaysStart,
                 endDate = today
             )
-            val heatmap = HeatmapCalculator.buildHabitHeatmap(
-                completedDates = completedDates,
-                today = today,
-                weekStartDay = prefs.weekStartDay
-            )
+            val heatmap = if (habit.type == HabitType.MEASURABLE) {
+                val valuesByDate = habitLogs.associate { it.date to it.completedValue }
+                HeatmapCalculator.buildMeasurableHabitHeatmap(
+                    valuesByDate = valuesByDate,
+                    targetValue = habit.targetValue,
+                    today = today,
+                    weekStartDay = prefs.weekStartDay
+                )
+            } else {
+                HeatmapCalculator.buildHabitHeatmap(
+                    completedDates = completedDates,
+                    today = today,
+                    weekStartDay = prefs.weekStartDay
+                )
+            }
             HabitHeatmapStats(
                 habit = habit,
                 isCompletedToday = today in completedDates,
+                completedValueToday = completedValueToday,
+                weeklyCompletedCount = weeklyCompletedCount,
                 currentStreak = streakStats.currentStreak,
                 longestStreak = streakStats.longestStreak,
                 completionRate30d = completionRate30d,
@@ -105,8 +129,13 @@ class StatsViewModel(
     )
 
     fun toggleHabitToday(habitId: Long) {
+        val habit = uiState.value.habitStats.firstOrNull { it.habit.id == habitId }?.habit
         viewModelScope.launch {
-            habitRepository.toggleHabitCompletion(habitId, today)
+            if (habit != null && habit.type == HabitType.MEASURABLE) {
+                habitRepository.adjustHabitProgress(habitId, today, 1.0, habit.targetValue)
+            } else {
+                habitRepository.toggleHabitCompletion(habitId, today)
+            }
         }
     }
 

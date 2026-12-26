@@ -10,6 +10,7 @@ import com.example.habit_tracker.data.repository.HabitRepository
 import com.example.habit_tracker.domain.logic.HeatmapCalculator
 import com.example.habit_tracker.domain.logic.MonthlyStatsCalculator
 import com.example.habit_tracker.domain.logic.StreakCalculator
+import com.example.habit_tracker.domain.model.HabitType
 import com.example.habit_tracker.domain.model.UserPreferences
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -49,10 +50,17 @@ class HabitDetailViewModel(
         }
 
         val completedDates = logs.filter { it.isCompleted }.map { it.date }.toSet()
-        val streaks = StreakCalculator.calculateStreaks(
-            scheduledDays = habit.scheduledDays,
+        val completedValueToday = logs.firstOrNull { it.date == today }?.completedValue ?: 0.0
+        val weeklyCompletedCount = StreakCalculator.completionsInCurrentWeek(
             completedDates = completedDates,
-            today = today
+            today = today,
+            weekStartDay = prefs.weekStartDay
+        )
+        val streaks = StreakCalculator.calculateStreaks(
+            habit = habit,
+            completedDates = completedDates,
+            today = today,
+            weekStartDay = prefs.weekStartDay
         )
         val completionRate30d = HeatmapCalculator.calculateCompletionRate(
             scheduledDays = habit.scheduledDays,
@@ -60,11 +68,21 @@ class HabitDetailViewModel(
             startDate = today.minusDays(29),
             endDate = today
         )
-        val heatmap = HeatmapCalculator.buildHabitHeatmap(
-            completedDates = completedDates,
-            today = today,
-            weekStartDay = prefs.weekStartDay
-        )
+        val heatmap = if (habit.type == HabitType.MEASURABLE) {
+            val valuesByDate = logs.associate { it.date to it.completedValue }
+            HeatmapCalculator.buildMeasurableHabitHeatmap(
+                valuesByDate = valuesByDate,
+                targetValue = habit.targetValue,
+                today = today,
+                weekStartDay = prefs.weekStartDay
+            )
+        } else {
+            HeatmapCalculator.buildHabitHeatmap(
+                completedDates = completedDates,
+                today = today,
+                weekStartDay = prefs.weekStartDay
+            )
+        }
         val monthlyBars = MonthlyStatsCalculator.calculateLastMonths(
             scheduledDays = habit.scheduledDays,
             completedDates = completedDates,
@@ -77,6 +95,8 @@ class HabitDetailViewModel(
             today = today,
             weekStartDay = prefs.weekStartDay,
             isCompletedToday = today in completedDates,
+            completedValueToday = completedValueToday,
+            weeklyCompletedCount = weeklyCompletedCount,
             currentStreak = streaks.currentStreak,
             longestStreak = streaks.longestStreak,
             completionRate30d = completionRate30d,
@@ -109,13 +129,31 @@ class HabitDetailViewModel(
         }
     }
 
+    fun adjustTodayProgress(delta: Double) {
+        val habit = uiState.value.habit ?: return
+        viewModelScope.launch {
+            habitRepository.adjustHabitProgress(habitId, today, delta, habit.targetValue)
+        }
+    }
+
+    fun setTodayProgress(value: Double) {
+        val habit = uiState.value.habit ?: return
+        viewModelScope.launch {
+            habitRepository.setHabitProgress(habitId, today, value, habit.targetValue)
+        }
+    }
+
     fun updateHabit(
         name: String,
         description: String,
         colorHex: Long,
         iconName: String,
         scheduledDays: Set<DayOfWeek>,
-        reminderTime: LocalTime?
+        reminderTime: LocalTime?,
+        type: HabitType = uiState.value.habit?.type ?: HabitType.YES_NO,
+        targetValue: Double = uiState.value.habit?.targetValue ?: 1.0,
+        unit: String = uiState.value.habit?.unit ?: "",
+        weeklyTarget: Int? = uiState.value.habit?.weeklyTarget
     ) {
         val trimmedName = name.trim()
         val trimmedDescription = description.trim()
@@ -128,7 +166,11 @@ class HabitDetailViewModel(
             colorHex = colorHex,
             iconName = iconName,
             scheduledDays = scheduledDays,
-            reminderTime = reminderTime
+            reminderTime = reminderTime,
+            type = type,
+            targetValue = targetValue,
+            unit = unit,
+            weeklyTarget = weeklyTarget
         )
 
         viewModelScope.launch {

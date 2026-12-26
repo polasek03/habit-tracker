@@ -13,6 +13,8 @@ data class HabitDetailUiState(
     val today: LocalDate = LocalDate.now(),
     val weekStartDay: DayOfWeek = DayOfWeek.MONDAY,
     val isCompletedToday: Boolean = false,
+    val completedValueToday: Double = 0.0,
+    val weeklyCompletedCount: Int = 0,
     val currentStreak: Int = 0,
     val longestStreak: Int = 0,
     val completionRate30d: Float = 0f,

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material3.CardDefaults
@@ -32,6 +33,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.habit_tracker.domain.model.HabitType
 import com.example.habit_tracker.ui.screens.stats.HabitHeatmapStats
 import com.example.habit_tracker.ui.theme.HabitIcons
 import java.time.LocalDate
@@ -114,8 +116,18 @@ fun HabitHeatmapCard(
                                 MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
                             }
                         )
+                        val streakUnit = if (stats.habit.weeklyTarget != null) "w" else "d"
+                        val subtitle = buildString {
+                            append("${stats.currentStreak}$streakUnit · Best ${stats.longestStreak}$streakUnit · $completionPercent%")
+                            if (stats.habit.type == HabitType.MEASURABLE) {
+                                val current = formatValue(stats.completedValueToday)
+                                val target = formatValue(stats.habit.targetValue)
+                                val unitSuffix = if (stats.habit.unit.isNotBlank()) " ${stats.habit.unit}" else ""
+                                append(" · $current/$target$unitSuffix")
+                            }
+                        }
                         Text(
-                            text = "${stats.currentStreak}d · Best ${stats.longestStreak}d · $completionPercent%",
+                            text = subtitle,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -147,7 +159,14 @@ fun HabitHeatmapCard(
                             ),
                         contentAlignment = Alignment.Center
                     ) {
-                        if (stats.isCompletedToday) {
+                        if (stats.habit.type == HabitType.MEASURABLE && !stats.isCompletedToday) {
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = "Add progress",
+                                modifier = Modifier.size(20.dp),
+                                tint = habitColor
+                            )
+                        } else if (stats.isCompletedToday) {
                             Icon(
                                 imageVector = Icons.Rounded.Check,
                                 contentDescription = "Completed today",
@@ -168,5 +187,13 @@ fun HabitHeatmapCard(
                 modifier = Modifier.fillMaxWidth()
             )
         }
+    }
+}
+
+private fun formatValue(value: Double): String {
+    return if (value % 1.0 == 0.0) {
+        value.toLong().toString()
+    } else {
+        value.toString()
     }
 }

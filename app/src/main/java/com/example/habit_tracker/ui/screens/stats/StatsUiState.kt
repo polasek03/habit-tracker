@@ -10,6 +10,8 @@ import java.time.LocalDate
 data class HabitHeatmapStats(
     val habit: Habit,
     val isCompletedToday: Boolean,
+    val completedValueToday: Double = 0.0,
+    val weeklyCompletedCount: Int = 0,
     val currentStreak: Int,
     val longestStreak: Int,
     val completionRate30d: Float,
