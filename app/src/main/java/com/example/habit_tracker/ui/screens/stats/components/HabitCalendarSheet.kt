@@ -40,15 +40,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.habit_tracker.ui.components.CheckInNoteDialog
-import com.example.habit_tracker.ui.screens.stats.HabitHeatmapStats
+import androidx.compose.ui.unit.sp
 import com.example.habit_tracker.domain.logic.ScheduleUtils
+import com.example.habit_tracker.domain.model.HabitType
+import com.example.habit_tracker.ui.components.CheckInNoteDialog
+import com.example.habit_tracker.ui.components.HabitValueDialog
+import com.example.habit_tracker.ui.screens.stats.HabitHeatmapStats
+import java.math.BigDecimal
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
@@ -67,13 +72,17 @@ fun HabitCalendarSheet(
     onToggleDate: (LocalDate) -> Unit,
     onDismiss: () -> Unit,
     notesByDate: Map<LocalDate, String> = emptyMap(),
-    onSaveNote: (LocalDate, String) -> Unit = { _, _ -> }
+    onSaveNote: (LocalDate, String) -> Unit = { _, _ -> },
+    valuesByDate: Map<LocalDate, Double> = emptyMap(),
+    onSetDateValue: ((LocalDate, Double) -> Unit)? = null
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val haptic = LocalHapticFeedback.current
     val currentMonth = remember(today) { YearMonth.from(today) }
     var displayedMonth by remember(stats.habit.id) { mutableStateOf(currentMonth) }
     var noteEditingDate by remember { mutableStateOf<LocalDate?>(null) }
+    var valueEditingDate by remember { mutableStateOf<LocalDate?>(null) }
+    val isMeasurable = stats.habit.type == HabitType.MEASURABLE && onSetDateValue != null
 
     val habitColor = remember(stats.habit.colorHex) { Color(stats.habit.colorHex) }
     val monthFormatter = remember { DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault()) }
@@ -223,6 +232,7 @@ fun HabitCalendarSheet(
                                 val isCompleted = date in stats.completedDates
                                 val isScheduled = ScheduleUtils.isScheduledOn(stats.habit, date)
                                 val hasNote = !notesByDate[date].isNullOrBlank()
+                                val loggedValue = valuesByDate[date] ?: 0.0
 
                                 CalendarDayCell(
                                     dayOfMonth = date.dayOfMonth,
@@ -232,9 +242,16 @@ fun HabitCalendarSheet(
                                     isToday = isToday,
                                     isFuture = isFuture,
                                     hasNote = hasNote,
+                                    isMeasurable = isMeasurable,
+                                    loggedValue = loggedValue,
+                                    targetValue = stats.habit.targetValue,
                                     onClick = {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        onToggleDate(date)
+                                        if (isMeasurable) {
+                                            valueEditingDate = date
+                                        } else {
+                                            onToggleDate(date)
+                                        }
                                     },
                                     onLongClick = {
                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -257,7 +274,11 @@ fun HabitCalendarSheet(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "Tap a day to toggle · Long-press to add a note",
+                    text = if (isMeasurable) {
+                        "Tap a day to log amount · Long-press for a note"
+                    } else {
+                        "Tap a day to toggle · Long-press to add a note"
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
@@ -282,6 +303,23 @@ fun HabitCalendarSheet(
                 noteEditingDate = null
             }
         )
+    }
+
+    valueEditingDate?.let { date ->
+        onSetDateValue?.let { setter ->
+            HabitValueDialog(
+                habitName = stats.habit.name,
+                unit = stats.habit.unit,
+                targetValue = stats.habit.targetValue,
+                date = date,
+                initialValue = valuesByDate[date] ?: 0.0,
+                onDismiss = { valueEditingDate = null },
+                onSave = { value ->
+                    setter(date, value)
+                    valueEditingDate = null
+                }
+            )
+        }
     }
 }
 
@@ -316,23 +354,54 @@ private fun CalendarDayCell(
     isToday: Boolean,
     isFuture: Boolean,
     hasNote: Boolean,
+    isMeasurable: Boolean,
+    loggedValue: Double,
+    targetValue: Double,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val backgroundColor = when {
-        isCompleted -> habitColor
-        !isFuture && isScheduled -> MaterialTheme.colorScheme.surfaceVariant
-        else -> Color.Transparent
+    val baseColor = if (!isFuture && isScheduled) {
+        MaterialTheme.colorScheme.surfaceVariant
+    } else {
+        Color.Transparent
     }
 
+    val shadeFraction = if (isMeasurable) {
+        if (loggedValue <= 0.0) {
+            0f
+        } else {
+            val ratio = loggedValue / targetValue.coerceAtLeast(0.0001)
+            when {
+                ratio < 0.5 -> 0.30f
+                ratio < 0.75 -> 0.55f
+                ratio < 1.0 -> 0.78f
+                else -> 1.0f
+            }
+        }
+    } else {
+        if (isCompleted) 1.0f else 0f
+    }
+
+    val backgroundColor = when {
+        isMeasurable -> lerp(baseColor, habitColor, shadeFraction)
+        isCompleted -> habitColor
+        else -> baseColor
+    }
+
+    val useWhiteForeground = if (isMeasurable) shadeFraction >= 0.78f else isCompleted
+
     val textColor = when {
-        isCompleted -> Color.White
+        useWhiteForeground -> Color.White
         !isFuture && isScheduled -> MaterialTheme.colorScheme.onSurface
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
 
-    val fontWeight = if (isCompleted || isToday) FontWeight.Bold else FontWeight.Normal
+    val fontWeight = if (isCompleted || isToday || (isMeasurable && loggedValue > 0.0)) {
+        FontWeight.Bold
+    } else {
+        FontWeight.Normal
+    }
 
     val borderModifier = if (isToday) {
         Modifier.border(
@@ -358,12 +427,25 @@ private fun CalendarDayCell(
             ),
         contentAlignment = Alignment.Center
     ) {
-        Text(
-            text = dayOfMonth.toString(),
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = fontWeight,
-            color = textColor
-        )
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                text = dayOfMonth.toString(),
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = fontWeight,
+                color = textColor,
+                lineHeight = 14.sp
+            )
+            if (isMeasurable && loggedValue > 0.0) {
+                Text(
+                    text = formatCompactValue(loggedValue),
+                    fontSize = 9.sp,
+                    lineHeight = 10.sp,
+                    color = textColor.copy(alpha = 0.9f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Clip
+                )
+            }
+        }
         if (hasNote) {
             Box(
                 modifier = Modifier
@@ -371,8 +453,16 @@ private fun CalendarDayCell(
                     .padding(4.dp)
                     .size(4.dp)
                     .clip(CircleShape)
-                    .background(if (isCompleted) Color.White else habitColor)
+                    .background(if (useWhiteForeground) Color.White else habitColor)
             )
         }
+    }
+}
+
+private fun formatCompactValue(value: Double): String {
+    return if (value % 1.0 == 0.0) {
+        value.toLong().toString()
+    } else {
+        BigDecimal.valueOf(value).stripTrailingZeros().toPlainString()
     }
 }

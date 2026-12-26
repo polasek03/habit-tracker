@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.habit_tracker.domain.model.CardStyle
+import com.example.habit_tracker.domain.model.DashboardViewMode
 import com.example.habit_tracker.domain.model.HeatmapCellShape
 import com.example.habit_tracker.domain.model.ThemeMode
 import com.example.habit_tracker.domain.model.ThemePreset
@@ -33,6 +34,7 @@ class UserPreferencesRepository(private val context: Context) {
         val CARD_STYLE = stringPreferencesKey("card_style")
         val COMPACT_MODE = booleanPreferencesKey("compact_mode")
         val HEATMAP_CELL_SHAPE = stringPreferencesKey("heatmap_cell_shape")
+        val DASHBOARD_VIEW_MODE = stringPreferencesKey("dashboard_view_mode")
     }
 
     val preferencesFlow: Flow<UserPreferences> = context.userPreferencesDataStore.data
@@ -68,6 +70,10 @@ class UserPreferencesRepository(private val context: Context) {
                 ?.let { raw -> runCatching { HeatmapCellShape.valueOf(raw) }.getOrNull() }
                 ?: HeatmapCellShape.ROUNDED
 
+            val dashboardViewMode = prefs[Keys.DASHBOARD_VIEW_MODE]
+                ?.let { raw -> runCatching { DashboardViewMode.valueOf(raw) }.getOrNull() }
+                ?: DashboardViewMode.FIVE_DAY_MATRIX
+
             UserPreferences(
                 themeMode = themeMode,
                 themePreset = themePreset,
@@ -75,7 +81,8 @@ class UserPreferencesRepository(private val context: Context) {
                 weekStartDay = weekStartDay,
                 cardStyle = cardStyle,
                 compactMode = compactMode,
-                heatmapCellShape = heatmapCellShape
+                heatmapCellShape = heatmapCellShape,
+                dashboardViewMode = dashboardViewMode
             )
         }
 
@@ -118,6 +125,12 @@ class UserPreferencesRepository(private val context: Context) {
     suspend fun setHeatmapCellShape(shape: HeatmapCellShape) {
         context.userPreferencesDataStore.edit { prefs ->
             prefs[Keys.HEATMAP_CELL_SHAPE] = shape.name
+        }
+    }
+
+    suspend fun setDashboardViewMode(mode: DashboardViewMode) {
+        context.userPreferencesDataStore.edit { prefs ->
+            prefs[Keys.DASHBOARD_VIEW_MODE] = mode.name
         }
     }
 }

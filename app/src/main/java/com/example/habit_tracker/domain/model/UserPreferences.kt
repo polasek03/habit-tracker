@@ -28,6 +28,12 @@ enum class HeatmapCellShape(val label: String) {
     SHARP("Sharp")
 }
 
+enum class DashboardViewMode {
+    HEATMAP_GRID,
+    FIVE_DAY_MATRIX,
+    TODAY_LIST
+}
+
 data class UserPreferences(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val themePreset: ThemePreset = ThemePreset.NORD_SLATE,
@@ -35,5 +41,6 @@ data class UserPreferences(
     val weekStartDay: DayOfWeek = DayOfWeek.MONDAY,
     val cardStyle: CardStyle = CardStyle.ELEVATED,
     val compactMode: Boolean = false,
-    val heatmapCellShape: HeatmapCellShape = HeatmapCellShape.ROUNDED
+    val heatmapCellShape: HeatmapCellShape = HeatmapCellShape.ROUNDED,
+    val dashboardViewMode: DashboardViewMode = DashboardViewMode.FIVE_DAY_MATRIX
 )
