@@ -218,4 +218,36 @@ class HeatmapCalculatorTest {
         )
         assertEquals(0f, noScheduledInRangeRate, 0.0001f)
     }
+
+    @Test
+    fun buildMeasurableHabitHeatmap_mapsValuesAgainstTargetToLevels0Through4() {
+        val day0 = today.minusDays(5) // 0.0 (0%) -> level 0
+        val day1 = today.minusDays(4) // 2.0 (25%) -> level 1
+        val day2 = today.minusDays(3) // 4.0 (50%) -> level 2
+        val day3 = today.minusDays(2) // 6.0 (75%) -> level 3
+        val day4 = today.minusDays(1) // 8.0 (100%) -> level 4
+        val day5 = today              // 10.0 (125%) -> level 4
+
+        val grid = HeatmapCalculator.buildMeasurableHabitHeatmap(
+            valuesByDate = mapOf(
+                day0 to 0.0,
+                day1 to 2.0,
+                day2 to 4.0,
+                day3 to 6.0,
+                day4 to 8.0,
+                day5 to 10.0
+            ),
+            targetValue = 8.0,
+            today = today,
+            weekStartDay = DayOfWeek.MONDAY
+        )
+        val cellsByDate = grid.weeks.flatten().associateBy { it.date }
+
+        assertEquals(0, cellsByDate.getValue(day0).level)
+        assertEquals(1, cellsByDate.getValue(day1).level)
+        assertEquals(2, cellsByDate.getValue(day2).level)
+        assertEquals(3, cellsByDate.getValue(day3).level)
+        assertEquals(4, cellsByDate.getValue(day4).level)
+        assertEquals(4, cellsByDate.getValue(day5).level)
+    }
 }

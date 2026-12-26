@@ -3,6 +3,7 @@ package com.example.habit_tracker.ui.screens.today
 import com.example.habit_tracker.data.reminder.ReminderScheduler
 import com.example.habit_tracker.data.repository.FakeHabitRepository
 import com.example.habit_tracker.domain.model.Habit
+import com.example.habit_tracker.domain.model.HabitType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.collect
@@ -410,6 +411,85 @@ class TodayViewModelTest {
 
         val created = viewModel.uiState.value.scheduledToday.single().habit
         assertEquals("fitness_center", created.iconName)
+
+        collectJob.cancel()
+    }
+
+    @Test
+    fun adjustHabitProgress_incrementsMeasurableHabitAndCompletesAtTarget() = runTest {
+        val collectJob = launch(testDispatcher) { viewModel.uiState.collect() }
+
+        val habitId = repository.createHabit(
+            Habit(
+                name = "Drink Water",
+                type = HabitType.MEASURABLE,
+                targetValue = 2.0,
+                unit = "liters",
+                scheduledDays = DayOfWeek.entries.toSet(),
+                createdAt = today
+            )
+        )
+        advanceUntilIdle()
+
+        var item = viewModel.uiState.value.scheduledToday.single()
+        assertEquals(habitId, item.habit.id)
+        assertEquals(0.0, item.completedValueToday, 0.0001)
+        assertFalse(item.isCompletedToday)
+        assertEquals(0, viewModel.uiState.value.completedCount)
+
+        viewModel.adjustHabitProgress(item.habit, 1.0)
+        advanceUntilIdle()
+
+        item = viewModel.uiState.value.scheduledToday.single()
+        assertEquals(1.0, item.completedValueToday, 0.0001)
+        assertFalse(item.isCompletedToday)
+        assertEquals(0, viewModel.uiState.value.completedCount)
+
+        viewModel.adjustHabitProgress(item.habit, 1.0)
+        advanceUntilIdle()
+
+        item = viewModel.uiState.value.scheduledToday.single()
+        assertEquals(2.0, item.completedValueToday, 0.0001)
+        assertTrue(item.isCompletedToday)
+        assertEquals(1, viewModel.uiState.value.completedCount)
+
+        collectJob.cancel()
+    }
+
+    @Test
+    fun flexibleWeeklyHabit_computesWeeklyCompletedCountAndWeeklyCurrentStreak() = runTest {
+        val collectJob = launch(testDispatcher) { viewModel.uiState.collect() }
+
+        val habitId = repository.createHabit(
+            Habit(
+                name = "Workout",
+                scheduledDays = DayOfWeek.entries.toSet(),
+                weeklyTarget = 3,
+                createdAt = today.minusDays(21)
+            )
+        )
+
+        // Previous week (Mon 2026-12-14 .. Sun 2026-12-20): 3 completions (meets target)
+        repository.toggleHabitCompletion(habitId, LocalDate.of(2026, 12, 14))
+        repository.toggleHabitCompletion(habitId, LocalDate.of(2026, 12, 16))
+        repository.toggleHabitCompletion(habitId, LocalDate.of(2026, 12, 18))
+
+        // Current week (Mon 2026-12-21 .. today Thu 2026-12-24): 2 completions so far (grace period)
+        repository.toggleHabitCompletion(habitId, LocalDate.of(2026, 12, 21))
+        repository.toggleHabitCompletion(habitId, LocalDate.of(2026, 12, 23))
+        advanceUntilIdle()
+
+        var item = viewModel.uiState.value.scheduledToday.single()
+        assertEquals(2, item.weeklyCompletedCount)
+        assertEquals(1, item.currentStreak)
+
+        // Completing today (3rd completion this week) meets current week target -> streak becomes 2
+        viewModel.toggleHabit(habitId)
+        advanceUntilIdle()
+
+        item = viewModel.uiState.value.scheduledToday.single()
+        assertEquals(3, item.weeklyCompletedCount)
+        assertEquals(2, item.currentStreak)
 
         collectJob.cancel()
     }

@@ -154,4 +154,93 @@ class HabitBackupSerializerTest {
 
         HabitBackupSerializer.fromJson(json)
     }
+
+    @Test
+    fun `toJson and fromJson round-trip preserves measurable fields weeklyTarget and log note`() {
+        val measurableHabit = Habit(
+            id = 12L,
+            name = "Drink Water",
+            description = "Hydrate daily",
+            type = HabitType.MEASURABLE,
+            targetValue = 8.0,
+            unit = "glasses",
+            weeklyTarget = 5,
+            colorHex = 0xFF0288D1,
+            iconName = "water_drop",
+            scheduledDays = DayOfWeek.entries.toSet(),
+            reminderTime = null,
+            isArchived = false,
+            sortOrder = 0,
+            createdAt = LocalDate.of(2026, 12, 1)
+        )
+        val log = HabitLog(
+            id = 55L,
+            habitId = 12L,
+            date = LocalDate.of(2026, 12, 24),
+            completedValue = 6.0,
+            isCompleted = false,
+            note = "Need two more glasses tonight",
+            completedAtEpochMillis = 1766534400000L
+        )
+
+        val json = HabitBackupSerializer.toJson(
+            habits = listOf(measurableHabit),
+            logs = listOf(log),
+            exportedAt = "2026-12-24"
+        )
+        val payload = HabitBackupSerializer.fromJson(json)
+
+        assertEquals(measurableHabit, payload.habits.single())
+        assertEquals(HabitType.MEASURABLE, payload.habits.single().type)
+        assertEquals(8.0, payload.habits.single().targetValue, 0.0001)
+        assertEquals("glasses", payload.habits.single().unit)
+        assertEquals(5, payload.habits.single().weeklyTarget)
+        assertEquals(log.copy(id = 0L), payload.logs.single())
+        assertEquals("Need two more glasses tonight", payload.logs.single().note)
+    }
+
+    @Test
+    fun `fromJson imports v1 backup without weeklyTarget or note using defaults`() {
+        val createdDay = LocalDate.of(2025, 1, 10).toEpochDay()
+        val logDay = LocalDate.of(2025, 1, 12).toEpochDay()
+        val json = """
+            {
+              "version": 1,
+              "exportedAt": "2025-01-12",
+              "habits": [
+                {
+                  "id": 1,
+                  "name": "Stretch",
+                  "description": "Morning stretch",
+                  "type": "YES_NO",
+                  "targetValue": 1.0,
+                  "unit": "",
+                  "colorHex": 4283921305,
+                  "iconName": "check_circle",
+                  "scheduledDaysMask": 127,
+                  "reminderMinutesOfDay": null,
+                  "isArchived": false,
+                  "sortOrder": 0,
+                  "createdAtEpochDay": $createdDay
+                }
+              ],
+              "logs": [
+                {
+                  "habitId": 1,
+                  "dateEpochDay": $logDay,
+                  "completedValue": 1.0,
+                  "isCompleted": true,
+                  "completedAtEpochMillis": 1736640000000
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val payload = HabitBackupSerializer.fromJson(json)
+
+        assertEquals(1, payload.habits.size)
+        assertNull(payload.habits.single().weeklyTarget)
+        assertEquals(1, payload.logs.size)
+        assertEquals("", payload.logs.single().note)
+    }
 }
