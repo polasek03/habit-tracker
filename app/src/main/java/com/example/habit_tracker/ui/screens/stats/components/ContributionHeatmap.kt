@@ -29,6 +29,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
@@ -207,8 +208,14 @@ fun ContributionHeatmap(
                                 style = futureStroke
                             )
                         } else {
-                            val fillColor = if (singleHabitColor != null && cell.level > 0) {
-                                singleHabitColor
+                            val fillColor = if (singleHabitColor != null) {
+                                when (cell.level) {
+                                    0 -> emptyColor
+                                    1 -> lerp(emptyColor, singleHabitColor, 0.30f)
+                                    2 -> lerp(emptyColor, singleHabitColor, 0.55f)
+                                    3 -> lerp(emptyColor, singleHabitColor, 0.78f)
+                                    else -> singleHabitColor
+                                }
                             } else {
                                 when (cell.level) {
                                     0 -> emptyColor

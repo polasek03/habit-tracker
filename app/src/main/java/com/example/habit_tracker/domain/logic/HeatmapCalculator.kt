@@ -131,6 +131,57 @@ object HeatmapCalculator {
         )
     }
 
+    fun buildMeasurableHabitHeatmap(
+        valuesByDate: Map<LocalDate, Double>,
+        targetValue: Double,
+        today: LocalDate = LocalDate.now(),
+        weekStartDay: DayOfWeek = DayOfWeek.MONDAY,
+        weeksCount: Int = 52
+    ): HeatmapGrid {
+        val safeWeeksCount = weeksCount.coerceAtLeast(1)
+        val lastWeekStart = today.with(TemporalAdjusters.previousOrSame(weekStartDay))
+        val firstWeekStart = lastWeekStart.minusWeeks((safeWeeksCount - 1).toLong())
+        val endDate = lastWeekStart.plusDays(6)
+
+        val weeks = List(safeWeeksCount) { weekIndex ->
+            val weekStart = firstWeekStart.plusWeeks(weekIndex.toLong())
+            List(7) { dayOffset ->
+                val date = weekStart.plusDays(dayOffset.toLong())
+                if (date.isAfter(today)) {
+                    HeatmapCell(
+                        date = date,
+                        count = 0,
+                        level = 0,
+                        isFuture = true
+                    )
+                } else {
+                    val v = valuesByDate[date] ?: 0.0
+                    val ratio = v / targetValue.coerceAtLeast(0.0001)
+                    val level = when {
+                        v <= 0.0 -> 0
+                        ratio >= 1.0 -> 4
+                        ratio >= 0.75 -> 3
+                        ratio >= 0.50 -> 2
+                        else -> 1
+                    }
+                    HeatmapCell(
+                        date = date,
+                        count = v.toInt(),
+                        level = level,
+                        isFuture = false
+                    )
+                }
+            }
+        }
+
+        return HeatmapGrid(
+            weeks = weeks,
+            startDate = firstWeekStart,
+            endDate = endDate,
+            weekStartDay = weekStartDay
+        )
+    }
+
     fun calculateCompletionRate(
         scheduledDays: Set<DayOfWeek>,
         completedDates: Set<LocalDate>,

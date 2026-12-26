@@ -20,7 +20,7 @@ object ScheduleUtils {
         }
 
     fun isScheduledOn(habit: Habit, date: LocalDate): Boolean =
-        isScheduledOn(habit.scheduledDays, date)
+        if (habit.weeklyTarget != null) true else isScheduledOn(habit.scheduledDays, date)
 
     fun isScheduledOn(scheduledDays: Set<DayOfWeek>, date: LocalDate): Boolean =
         date.dayOfWeek in scheduledDays
