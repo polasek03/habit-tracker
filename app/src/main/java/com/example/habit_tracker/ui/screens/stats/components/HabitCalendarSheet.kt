@@ -1,8 +1,9 @@
 package com.example.habit_tracker.ui.screens.stats.components
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -45,6 +46,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.habit_tracker.ui.components.CheckInNoteDialog
 import com.example.habit_tracker.ui.screens.stats.HabitHeatmapStats
 import com.example.habit_tracker.domain.logic.ScheduleUtils
 import java.time.DayOfWeek
@@ -56,19 +58,22 @@ import java.util.Locale
 
 private val DayCellShape = RoundedCornerShape(10.dp)
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun HabitCalendarSheet(
     stats: HabitHeatmapStats,
     today: LocalDate,
     weekStartDay: DayOfWeek,
     onToggleDate: (LocalDate) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    notesByDate: Map<LocalDate, String> = emptyMap(),
+    onSaveNote: (LocalDate, String) -> Unit = { _, _ -> }
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val haptic = LocalHapticFeedback.current
     val currentMonth = remember(today) { YearMonth.from(today) }
     var displayedMonth by remember(stats.habit.id) { mutableStateOf(currentMonth) }
+    var noteEditingDate by remember { mutableStateOf<LocalDate?>(null) }
 
     val habitColor = remember(stats.habit.colorHex) { Color(stats.habit.colorHex) }
     val monthFormatter = remember { DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault()) }
@@ -217,6 +222,7 @@ fun HabitCalendarSheet(
                                 val isToday = date == today
                                 val isCompleted = date in stats.completedDates
                                 val isScheduled = ScheduleUtils.isScheduledOn(stats.habit, date)
+                                val hasNote = !notesByDate[date].isNullOrBlank()
 
                                 CalendarDayCell(
                                     dayOfMonth = date.dayOfMonth,
@@ -225,9 +231,14 @@ fun HabitCalendarSheet(
                                     isScheduled = isScheduled,
                                     isToday = isToday,
                                     isFuture = isFuture,
+                                    hasNote = hasNote,
                                     onClick = {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         onToggleDate(date)
+                                    },
+                                    onLongClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        noteEditingDate = date
                                     },
                                     modifier = Modifier.weight(1f)
                                 )
@@ -246,7 +257,7 @@ fun HabitCalendarSheet(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "Tap any day to mark or unmark completion",
+                    text = "Tap a day to toggle · Long-press to add a note",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
@@ -258,6 +269,19 @@ fun HabitCalendarSheet(
                 }
             }
         }
+    }
+
+    noteEditingDate?.let { date ->
+        CheckInNoteDialog(
+            habitName = stats.habit.name,
+            date = date,
+            initialNote = notesByDate[date].orEmpty(),
+            onDismiss = { noteEditingDate = null },
+            onSave = { note ->
+                onSaveNote(date, note)
+                noteEditingDate = null
+            }
+        )
     }
 }
 
@@ -282,6 +306,7 @@ private fun StatChip(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun CalendarDayCell(
     dayOfMonth: Int,
@@ -290,7 +315,9 @@ private fun CalendarDayCell(
     isScheduled: Boolean,
     isToday: Boolean,
     isFuture: Boolean,
+    hasNote: Boolean,
     onClick: () -> Unit,
+    onLongClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val backgroundColor = when {
@@ -324,7 +351,11 @@ private fun CalendarDayCell(
             .clip(DayCellShape)
             .background(backgroundColor)
             .then(borderModifier)
-            .clickable(enabled = !isFuture, onClick = onClick),
+            .combinedClickable(
+                enabled = !isFuture,
+                onClick = onClick,
+                onLongClick = onLongClick
+            ),
         contentAlignment = Alignment.Center
     ) {
         Text(
@@ -333,5 +364,15 @@ private fun CalendarDayCell(
             fontWeight = fontWeight,
             color = textColor
         )
+        if (hasNote) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(4.dp)
+                    .size(4.dp)
+                    .clip(CircleShape)
+                    .background(if (isCompleted) Color.White else habitColor)
+            )
+        }
     }
 }

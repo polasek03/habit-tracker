@@ -8,7 +8,8 @@ data class TodayHabitItem(
     val isCompletedToday: Boolean,
     val currentStreak: Int,
     val completedValueToday: Double = 0.0,
-    val weeklyCompletedCount: Int = 0
+    val weeklyCompletedCount: Int = 0,
+    val todayNote: String = ""
 )
 
 data class TodayUiState(

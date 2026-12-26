@@ -12,12 +12,15 @@ import com.example.habit_tracker.domain.logic.StreakCalculator
 import com.example.habit_tracker.domain.model.Habit
 import com.example.habit_tracker.domain.model.HabitType
 import com.example.habit_tracker.domain.model.UserPreferences
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.DayOfWeek
@@ -28,7 +31,8 @@ class TodayViewModel(
     private val habitRepository: HabitRepository,
     private val todayProvider: () -> LocalDate = { LocalDate.now() },
     private val reminderScheduler: ReminderScheduler = NoOpReminderScheduler,
-    preferencesFlow: Flow<UserPreferences> = MutableStateFlow(UserPreferences())
+    preferencesFlow: Flow<UserPreferences> = MutableStateFlow(UserPreferences()),
+    private val computationDispatcher: CoroutineDispatcher = Dispatchers.Default
 ) : ViewModel() {
 
     private val today: LocalDate = todayProvider()
@@ -66,7 +70,8 @@ class TodayViewModel(
                 isCompletedToday = isCompletedToday,
                 currentStreak = currentStreak,
                 completedValueToday = completedValueToday,
-                weeklyCompletedCount = weeklyCompletedCount
+                weeklyCompletedCount = weeklyCompletedCount,
+                todayNote = todayLog?.note.orEmpty()
             )
         }
 
@@ -81,11 +86,13 @@ class TodayViewModel(
             archivedHabits = archivedHabits,
             isLoading = false
         )
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = TodayUiState(today = today)
-    )
+    }
+        .flowOn(computationDispatcher)
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = TodayUiState(today = today)
+        )
 
     fun toggleHabit(habitId: Long) {
         viewModelScope.launch {
@@ -102,6 +109,12 @@ class TodayViewModel(
     fun setHabitProgress(habit: Habit, value: Double) {
         viewModelScope.launch {
             habitRepository.setHabitProgress(habit.id, today, value, habit.targetValue)
+        }
+    }
+
+    fun saveTodayNote(habitId: Long, note: String) {
+        viewModelScope.launch {
+            habitRepository.saveHabitNote(habitId, today, note)
         }
     }
 

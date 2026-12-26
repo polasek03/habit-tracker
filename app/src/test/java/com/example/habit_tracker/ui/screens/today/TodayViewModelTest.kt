@@ -41,7 +41,8 @@ class TodayViewModelTest {
         viewModel = TodayViewModel(
             habitRepository = repository,
             todayProvider = { today },
-            reminderScheduler = reminderScheduler
+            reminderScheduler = reminderScheduler,
+            computationDispatcher = testDispatcher
         )
     }
 

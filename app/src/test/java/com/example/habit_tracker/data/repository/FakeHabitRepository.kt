@@ -147,6 +147,32 @@ class FakeHabitRepository : HabitRepository {
         setHabitProgress(habitId, date, (current + delta).coerceAtLeast(0.0), targetValue)
     }
 
+    override suspend fun saveHabitNote(habitId: Long, date: LocalDate, note: String) {
+        val trimmed = note.trim()
+        val existing = logsFlow.value.find { it.habitId == habitId && it.date == date }
+        if (existing != null) {
+            if (trimmed.isEmpty() && !existing.isCompleted && existing.completedValue <= 0.0) {
+                logsFlow.update { logs -> logs.filterNot { it.id == existing.id } }
+            } else {
+                val updated = existing.copy(note = trimmed)
+                logsFlow.update { logs ->
+                    logs.filterNot { it.id == existing.id } + updated
+                }
+            }
+        } else if (trimmed.isNotEmpty()) {
+            val newLog = HabitLog(
+                id = nextLogId++,
+                habitId = habitId,
+                date = date,
+                completedValue = 0.0,
+                isCompleted = false,
+                completedAtEpochMillis = System.currentTimeMillis(),
+                note = trimmed
+            )
+            logsFlow.update { it + newLog }
+        }
+    }
+
     override suspend fun insertLogDirect(log: HabitLog) {
         val id = if (log.id == 0L) nextLogId++ else log.id
         val saved = log.copy(id = id)
