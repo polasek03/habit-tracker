@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.habit_tracker.domain.model.UserPreferences
 import com.example.habit_tracker.ui.HabitTrackerApp
+import com.example.habit_tracker.ui.theme.AppAppearance
 import com.example.habit_tracker.ui.theme.HabittrackerTheme
 
 class MainActivity : ComponentActivity() {
@@ -24,7 +25,13 @@ class MainActivity : ComponentActivity() {
             )
             HabittrackerTheme(
                 themeMode = prefs.themeMode,
-                dynamicColor = prefs.useDynamicColor
+                themePreset = prefs.themePreset,
+                dynamicColor = prefs.useDynamicColor,
+                appearance = AppAppearance(
+                    cardStyle = prefs.cardStyle,
+                    compactMode = prefs.compactMode,
+                    heatmapCellShape = prefs.heatmapCellShape
+                )
             ) {
                 HabitTrackerApp(
                     appContainer = (application as HabitTrackerApplication).container

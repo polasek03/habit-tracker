@@ -35,6 +35,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.habit_tracker.domain.logic.HeatmapGrid
+import com.example.habit_tracker.domain.model.HeatmapCellShape
 import com.example.habit_tracker.ui.theme.HabitTheme
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -56,6 +57,7 @@ fun ContributionHeatmap(
     modifier: Modifier = Modifier
 ) {
     val heatmapColors = HabitTheme.heatmapColors
+    val cellShape = HabitTheme.appearance.heatmapCellShape
     val scrollState = rememberScrollState()
     var hasScrolledToEnd by remember(grid.weeks.size) { mutableStateOf(false) }
 
@@ -164,7 +166,11 @@ fun ContributionHeatmap(
                 val cellSpacingPx = CellSpacing.toPx()
                 val stepPx = cellSizePx + cellSpacingPx
                 val topOffsetPx = MonthLabelHeight.toPx() + cellSpacingPx
-                val cornerRadiusPx = CellCornerRadius.toPx()
+                val cornerRadiusPx = when (cellShape) {
+                    HeatmapCellShape.ROUNDED -> CellCornerRadius.toPx()
+                    HeatmapCellShape.CIRCLE -> cellSizePx / 2f
+                    HeatmapCellShape.SHARP -> 0f
+                }
                 val cornerRadius = CornerRadius(cornerRadiusPx, cornerRadiusPx)
                 val cellSize = Size(cellSizePx, cellSizePx)
 

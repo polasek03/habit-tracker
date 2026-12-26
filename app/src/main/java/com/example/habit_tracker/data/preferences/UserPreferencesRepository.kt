@@ -8,7 +8,10 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.habit_tracker.domain.model.CardStyle
+import com.example.habit_tracker.domain.model.HeatmapCellShape
 import com.example.habit_tracker.domain.model.ThemeMode
+import com.example.habit_tracker.domain.model.ThemePreset
 import com.example.habit_tracker.domain.model.UserPreferences
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -24,8 +27,12 @@ class UserPreferencesRepository(private val context: Context) {
 
     private object Keys {
         val THEME_MODE = stringPreferencesKey("theme_mode")
+        val THEME_PRESET = stringPreferencesKey("theme_preset")
         val USE_DYNAMIC_COLOR = booleanPreferencesKey("use_dynamic_color")
         val WEEK_START_DAY = stringPreferencesKey("week_start_day")
+        val CARD_STYLE = stringPreferencesKey("card_style")
+        val COMPACT_MODE = booleanPreferencesKey("compact_mode")
+        val HEATMAP_CELL_SHAPE = stringPreferencesKey("heatmap_cell_shape")
     }
 
     val preferencesFlow: Flow<UserPreferences> = context.userPreferencesDataStore.data
@@ -41,22 +48,46 @@ class UserPreferencesRepository(private val context: Context) {
                 ?.let { raw -> runCatching { ThemeMode.valueOf(raw) }.getOrNull() }
                 ?: ThemeMode.SYSTEM
 
+            val themePreset = prefs[Keys.THEME_PRESET]
+                ?.let { raw -> runCatching { ThemePreset.valueOf(raw) }.getOrNull() }
+                ?: ThemePreset.NORD_SLATE
+
             val useDynamicColor = prefs[Keys.USE_DYNAMIC_COLOR] ?: false
 
             val weekStartDay = prefs[Keys.WEEK_START_DAY]
                 ?.let { raw -> runCatching { DayOfWeek.valueOf(raw) }.getOrNull() }
                 ?: DayOfWeek.MONDAY
 
+            val cardStyle = prefs[Keys.CARD_STYLE]
+                ?.let { raw -> runCatching { CardStyle.valueOf(raw) }.getOrNull() }
+                ?: CardStyle.ELEVATED
+
+            val compactMode = prefs[Keys.COMPACT_MODE] ?: false
+
+            val heatmapCellShape = prefs[Keys.HEATMAP_CELL_SHAPE]
+                ?.let { raw -> runCatching { HeatmapCellShape.valueOf(raw) }.getOrNull() }
+                ?: HeatmapCellShape.ROUNDED
+
             UserPreferences(
                 themeMode = themeMode,
+                themePreset = themePreset,
                 useDynamicColor = useDynamicColor,
-                weekStartDay = weekStartDay
+                weekStartDay = weekStartDay,
+                cardStyle = cardStyle,
+                compactMode = compactMode,
+                heatmapCellShape = heatmapCellShape
             )
         }
 
     suspend fun setThemeMode(mode: ThemeMode) {
         context.userPreferencesDataStore.edit { prefs ->
             prefs[Keys.THEME_MODE] = mode.name
+        }
+    }
+
+    suspend fun setThemePreset(preset: ThemePreset) {
+        context.userPreferencesDataStore.edit { prefs ->
+            prefs[Keys.THEME_PRESET] = preset.name
         }
     }
 
@@ -69,6 +100,24 @@ class UserPreferencesRepository(private val context: Context) {
     suspend fun setWeekStartDay(day: DayOfWeek) {
         context.userPreferencesDataStore.edit { prefs ->
             prefs[Keys.WEEK_START_DAY] = day.name
+        }
+    }
+
+    suspend fun setCardStyle(style: CardStyle) {
+        context.userPreferencesDataStore.edit { prefs ->
+            prefs[Keys.CARD_STYLE] = style.name
+        }
+    }
+
+    suspend fun setCompactMode(enabled: Boolean) {
+        context.userPreferencesDataStore.edit { prefs ->
+            prefs[Keys.COMPACT_MODE] = enabled
+        }
+    }
+
+    suspend fun setHeatmapCellShape(shape: HeatmapCellShape) {
+        context.userPreferencesDataStore.edit { prefs ->
+            prefs[Keys.HEATMAP_CELL_SHAPE] = shape.name
         }
     }
 }
