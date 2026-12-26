@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.habit_tracker.domain.model.CardStyle
 import com.example.habit_tracker.domain.model.Habit
+import com.example.habit_tracker.domain.model.HabitSortMode
 import com.example.habit_tracker.domain.model.HeatmapCellShape
 import com.example.habit_tracker.domain.model.ThemeMode
 import com.example.habit_tracker.domain.model.ThemePreset
@@ -359,6 +360,32 @@ fun SettingsScreen(
             }
 
             SectionCard(title = "Habits") {
+                Text(
+                    text = "Habit Order",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                SingleChoiceSegmentedButtonRow(
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    HabitSortMode.entries.forEachIndexed { index, mode ->
+                        SegmentedButton(
+                            shape = SegmentedButtonDefaults.itemShape(
+                                index = index,
+                                count = HabitSortMode.entries.size
+                            ),
+                            selected = preferences.habitSortMode == mode,
+                            onClick = { viewModel.setHabitSortMode(mode) },
+                            label = { Text(text = mode.label) }
+                        )
+                    }
+                }
+                Text(
+                    text = "Custom: drag to arrange · By Schedule: nearest upcoming habits first",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                 ActionRow(
                     title = "Archived Habits",
                     subtitle = "${archivedHabits.size} archived",

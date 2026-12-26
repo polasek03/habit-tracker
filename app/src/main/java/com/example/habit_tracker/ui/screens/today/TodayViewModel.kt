@@ -45,7 +45,8 @@ class TodayViewModel(
     ) { activeHabits, archivedHabits, logs, prefs ->
         val logsByHabit = logs.groupBy { it.habitId }
 
-        val items = activeHabits.map { habit ->
+        val sortedActiveHabits = ScheduleUtils.sortHabits(activeHabits, prefs.habitSortMode, today)
+        val items = sortedActiveHabits.map { habit ->
             val habitLogs = logsByHabit[habit.id].orEmpty()
             val completedDates: Set<LocalDate> = habitLogs
                 .filter { it.isCompleted }

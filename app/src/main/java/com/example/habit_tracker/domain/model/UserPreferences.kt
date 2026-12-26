@@ -34,6 +34,11 @@ enum class DashboardViewMode {
     TODAY_LIST
 }
 
+enum class HabitSortMode(val label: String) {
+    CUSTOM_ORDER("Custom"),
+    SCHEDULE_NEAREST("By Schedule")
+}
+
 data class UserPreferences(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val themePreset: ThemePreset = ThemePreset.NORD_SLATE,
@@ -42,5 +47,6 @@ data class UserPreferences(
     val cardStyle: CardStyle = CardStyle.ELEVATED,
     val compactMode: Boolean = false,
     val heatmapCellShape: HeatmapCellShape = HeatmapCellShape.ROUNDED,
-    val dashboardViewMode: DashboardViewMode = DashboardViewMode.FIVE_DAY_MATRIX
+    val dashboardViewMode: DashboardViewMode = DashboardViewMode.FIVE_DAY_MATRIX,
+    val habitSortMode: HabitSortMode = HabitSortMode.CUSTOM_ORDER
 )

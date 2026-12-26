@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import com.example.habit_tracker.domain.logic.HeatmapGrid
 import com.example.habit_tracker.domain.model.DashboardViewMode
 import com.example.habit_tracker.domain.model.Habit
+import com.example.habit_tracker.domain.model.HabitSortMode
 import java.time.DayOfWeek
 import java.time.LocalDate
 
@@ -31,7 +32,9 @@ data class HomeDashboardUiState(
     val last5Days: List<LocalDate> = emptyList(),
     val weekStartDay: DayOfWeek = DayOfWeek.MONDAY,
     val viewMode: DashboardViewMode = DashboardViewMode.FIVE_DAY_MATRIX,
+    val sortMode: HabitSortMode = HabitSortMode.CUSTOM_ORDER,
     val habits: List<HomeHabitItem> = emptyList(),
+    val customOrderedHabits: List<HomeHabitItem> = emptyList(),
     val isLoading: Boolean = true
 ) {
     val scheduledToday: List<HomeHabitItem>

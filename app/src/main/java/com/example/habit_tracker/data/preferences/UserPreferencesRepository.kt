@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.habit_tracker.domain.model.CardStyle
 import com.example.habit_tracker.domain.model.DashboardViewMode
+import com.example.habit_tracker.domain.model.HabitSortMode
 import com.example.habit_tracker.domain.model.HeatmapCellShape
 import com.example.habit_tracker.domain.model.ThemeMode
 import com.example.habit_tracker.domain.model.ThemePreset
@@ -35,6 +36,7 @@ class UserPreferencesRepository(private val context: Context) {
         val COMPACT_MODE = booleanPreferencesKey("compact_mode")
         val HEATMAP_CELL_SHAPE = stringPreferencesKey("heatmap_cell_shape")
         val DASHBOARD_VIEW_MODE = stringPreferencesKey("dashboard_view_mode")
+        val HABIT_SORT_MODE = stringPreferencesKey("habit_sort_mode")
     }
 
     val preferencesFlow: Flow<UserPreferences> = context.userPreferencesDataStore.data
@@ -74,6 +76,10 @@ class UserPreferencesRepository(private val context: Context) {
                 ?.let { raw -> runCatching { DashboardViewMode.valueOf(raw) }.getOrNull() }
                 ?: DashboardViewMode.FIVE_DAY_MATRIX
 
+            val habitSortMode = prefs[Keys.HABIT_SORT_MODE]
+                ?.let { raw -> runCatching { HabitSortMode.valueOf(raw) }.getOrNull() }
+                ?: HabitSortMode.CUSTOM_ORDER
+
             UserPreferences(
                 themeMode = themeMode,
                 themePreset = themePreset,
@@ -82,7 +88,8 @@ class UserPreferencesRepository(private val context: Context) {
                 cardStyle = cardStyle,
                 compactMode = compactMode,
                 heatmapCellShape = heatmapCellShape,
-                dashboardViewMode = dashboardViewMode
+                dashboardViewMode = dashboardViewMode,
+                habitSortMode = habitSortMode
             )
         }
 
@@ -131,6 +138,12 @@ class UserPreferencesRepository(private val context: Context) {
     suspend fun setDashboardViewMode(mode: DashboardViewMode) {
         context.userPreferencesDataStore.edit { prefs ->
             prefs[Keys.DASHBOARD_VIEW_MODE] = mode.name
+        }
+    }
+
+    suspend fun setHabitSortMode(mode: HabitSortMode) {
+        context.userPreferencesDataStore.edit { prefs ->
+            prefs[Keys.HABIT_SORT_MODE] = mode.name
         }
     }
 }

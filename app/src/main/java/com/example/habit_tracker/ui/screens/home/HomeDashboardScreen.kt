@@ -55,6 +55,7 @@ import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.habit_tracker.domain.model.DashboardViewMode
 import com.example.habit_tracker.domain.model.Habit
+import com.example.habit_tracker.domain.model.HabitSortMode
 import com.example.habit_tracker.domain.model.HabitType
 import com.example.habit_tracker.ui.components.CheckInNoteDialog
 import com.example.habit_tracker.ui.components.HabitValueDialog
@@ -98,7 +99,7 @@ fun HomeDashboardScreen(
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current
 
-    val canReorder = uiState.viewMode == DashboardViewMode.TODAY_LIST && uiState.scheduledToday.size > 1
+    val canReorder = uiState.habits.size > 1
 
     LaunchedEffect(canReorder) {
         if (!canReorder) {
@@ -106,10 +107,10 @@ fun HomeDashboardScreen(
         }
     }
 
-    LaunchedEffect(isReorderMode, uiState.scheduledToday) {
+    LaunchedEffect(isReorderMode, uiState.customOrderedHabits) {
         if (!isReorderMode) {
             reorderItems.clear()
-            reorderItems.addAll(uiState.scheduledToday)
+            reorderItems.addAll(uiState.customOrderedHabits)
         }
     }
 
@@ -196,6 +197,104 @@ fun HomeDashboardScreen(
                                 Text(text = "Create Habit")
                             }
                         }
+                    }
+                }
+            } else if (isReorderMode) {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding),
+                    contentPadding = PaddingValues(
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = 8.dp,
+                        bottom = 32.dp
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    item(key = "reorder_hint") {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 4.dp, vertical = 4.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = "Drag handles to reorder all habits",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            if (uiState.sortMode == HabitSortMode.SCHEDULE_NEAREST) {
+                                Text(
+                                    text = "Saving switches order to Custom",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                    }
+
+                    itemsIndexed(
+                        items = reorderItems,
+                        key = { _, item -> "reorder_${item.habit.id}" }
+                    ) { index, item ->
+                        val isDragging = draggingIndex == index
+                        val dragHandleModifier = Modifier.pointerInput(item.habit.id) {
+                            detectDragGestures(
+                                onDragStart = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    draggingIndex = reorderItems.indexOfFirst {
+                                        it.habit.id == item.habit.id
+                                    }
+                                    dragOffsetY = 0f
+                                },
+                                onDrag = { change, dragAmount ->
+                                    change.consume()
+                                    val currentIdx = draggingIndex ?: return@detectDragGestures
+                                    dragOffsetY += dragAmount.y
+                                    val threshold = with(density) { 68.dp.toPx() }
+                                    if (dragOffsetY > threshold && currentIdx < reorderItems.lastIndex) {
+                                        val moved = reorderItems.removeAt(currentIdx)
+                                        reorderItems.add(currentIdx + 1, moved)
+                                        draggingIndex = currentIdx + 1
+                                        dragOffsetY -= threshold
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    } else if (dragOffsetY < -threshold && currentIdx > 0) {
+                                        val moved = reorderItems.removeAt(currentIdx)
+                                        reorderItems.add(currentIdx - 1, moved)
+                                        draggingIndex = currentIdx - 1
+                                        dragOffsetY += threshold
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
+                                },
+                                onDragEnd = {
+                                    draggingIndex = null
+                                    dragOffsetY = 0f
+                                    viewModel.reorderHabits(reorderItems.map { it.habit.id })
+                                },
+                                onDragCancel = {
+                                    draggingIndex = null
+                                    dragOffsetY = 0f
+                                }
+                            )
+                        }
+                        HabitCard(
+                            item = item.toTodayHabitItem(),
+                            showCheckButton = false,
+                            onToggle = {},
+                            onEdit = {},
+                            onArchive = {},
+                            onDelete = {},
+                            isReorderMode = true,
+                            dragHandleModifier = dragHandleModifier,
+                            modifier = Modifier
+                                .zIndex(if (isDragging) 1f else 0f)
+                                .graphicsLayer {
+                                    translationY = if (isDragging) dragOffsetY else 0f
+                                    scaleX = if (isDragging) 1.02f else 1f
+                                    scaleY = if (isDragging) 1.02f else 1f
+                                }
+                        )
                     }
                 }
             } else {
@@ -342,69 +441,6 @@ fun HomeDashboardScreen(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .padding(vertical = 20.dp)
-                                        )
-                                    }
-                                } else if (isReorderMode) {
-                                    itemsIndexed(
-                                        items = reorderItems,
-                                        key = { _, item -> "reorder_${item.habit.id}" }
-                                    ) { index, item ->
-                                        val isDragging = draggingIndex == index
-                                        val dragHandleModifier = Modifier.pointerInput(item.habit.id) {
-                                            detectDragGestures(
-                                                onDragStart = {
-                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                    draggingIndex = reorderItems.indexOfFirst {
-                                                        it.habit.id == item.habit.id
-                                                    }
-                                                    dragOffsetY = 0f
-                                                },
-                                                onDrag = { change, dragAmount ->
-                                                    change.consume()
-                                                    val currentIdx = draggingIndex ?: return@detectDragGestures
-                                                    dragOffsetY += dragAmount.y
-                                                    val threshold = with(density) { 68.dp.toPx() }
-                                                    if (dragOffsetY > threshold && currentIdx < reorderItems.lastIndex) {
-                                                        val moved = reorderItems.removeAt(currentIdx)
-                                                        reorderItems.add(currentIdx + 1, moved)
-                                                        draggingIndex = currentIdx + 1
-                                                        dragOffsetY -= threshold
-                                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                    } else if (dragOffsetY < -threshold && currentIdx > 0) {
-                                                        val moved = reorderItems.removeAt(currentIdx)
-                                                        reorderItems.add(currentIdx - 1, moved)
-                                                        draggingIndex = currentIdx - 1
-                                                        dragOffsetY += threshold
-                                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                    }
-                                                },
-                                                onDragEnd = {
-                                                    draggingIndex = null
-                                                    dragOffsetY = 0f
-                                                    viewModel.reorderHabits(reorderItems.map { it.habit.id })
-                                                },
-                                                onDragCancel = {
-                                                    draggingIndex = null
-                                                    dragOffsetY = 0f
-                                                }
-                                            )
-                                        }
-                                        HabitCard(
-                                            item = item.toTodayHabitItem(),
-                                            showCheckButton = true,
-                                            onToggle = {},
-                                            onEdit = {},
-                                            onArchive = {},
-                                            onDelete = {},
-                                            isReorderMode = true,
-                                            dragHandleModifier = dragHandleModifier,
-                                            modifier = Modifier
-                                                .zIndex(if (isDragging) 1f else 0f)
-                                                .graphicsLayer {
-                                                    translationY = if (isDragging) dragOffsetY else 0f
-                                                    scaleX = if (isDragging) 1.02f else 1f
-                                                    scaleY = if (isDragging) 1.02f else 1f
-                                                }
                                         )
                                     }
                                 } else {

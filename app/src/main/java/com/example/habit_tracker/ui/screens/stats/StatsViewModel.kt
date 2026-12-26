@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.habit_tracker.data.preferences.UserPreferencesRepository
 import com.example.habit_tracker.data.repository.HabitRepository
 import com.example.habit_tracker.domain.logic.HeatmapCalculator
+import com.example.habit_tracker.domain.logic.ScheduleUtils
 import com.example.habit_tracker.domain.logic.StreakCalculator
 import com.example.habit_tracker.domain.model.HabitType
 import com.example.habit_tracker.domain.model.UserPreferences
@@ -49,7 +50,8 @@ class StatsViewModel(
         val thirtyDaysStart = today.minusDays(29)
         val yearStart = today.minusDays(364)
 
-        val habitStats = activeHabits.map { habit ->
+        val sortedActiveHabits = ScheduleUtils.sortHabits(activeHabits, prefs.habitSortMode, today)
+        val habitStats = sortedActiveHabits.map { habit ->
             val habitLogs = logsByHabit[habit.id].orEmpty()
             val completedDates = completedDatesByHabit[habit.id].orEmpty()
             val notesByDate = habitLogs

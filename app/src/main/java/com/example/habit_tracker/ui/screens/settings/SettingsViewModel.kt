@@ -11,6 +11,7 @@ import com.example.habit_tracker.data.reminder.ReminderScheduler
 import com.example.habit_tracker.data.repository.HabitRepository
 import com.example.habit_tracker.domain.model.CardStyle
 import com.example.habit_tracker.domain.model.Habit
+import com.example.habit_tracker.domain.model.HabitSortMode
 import com.example.habit_tracker.domain.model.HeatmapCellShape
 import com.example.habit_tracker.domain.model.ThemeMode
 import com.example.habit_tracker.domain.model.ThemePreset
@@ -82,6 +83,12 @@ class SettingsViewModel(
     fun setWeekStartDay(day: DayOfWeek) {
         viewModelScope.launch {
             userPreferencesRepository.setWeekStartDay(day)
+        }
+    }
+
+    fun setHabitSortMode(mode: HabitSortMode) {
+        viewModelScope.launch {
+            userPreferencesRepository.setHabitSortMode(mode)
         }
     }
 

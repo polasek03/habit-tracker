@@ -12,6 +12,7 @@ import com.example.habit_tracker.domain.logic.ScheduleUtils
 import com.example.habit_tracker.domain.logic.StreakCalculator
 import com.example.habit_tracker.domain.model.DashboardViewMode
 import com.example.habit_tracker.domain.model.Habit
+import com.example.habit_tracker.domain.model.HabitSortMode
 import com.example.habit_tracker.domain.model.HabitType
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -44,8 +45,18 @@ class HomeDashboardViewModel(
     ) { activeHabits, logs, prefs ->
         val logsByHabit = logs.groupBy { it.habitId }
         val thirtyDaysStart = today.minusDays(29)
+        val customOrderedHabits = ScheduleUtils.sortHabits(
+            habits = activeHabits,
+            sortMode = HabitSortMode.CUSTOM_ORDER,
+            today = today
+        )
+        val displayHabits = ScheduleUtils.sortHabits(
+            habits = activeHabits,
+            sortMode = prefs.habitSortMode,
+            today = today
+        )
 
-        val items = activeHabits.map { habit ->
+        val customOrderedItems = customOrderedHabits.map { habit ->
             val habitLogs = logsByHabit[habit.id].orEmpty()
             val completedDates: Set<LocalDate> = habitLogs
                 .filter { it.isCompleted }
@@ -110,12 +121,17 @@ class HomeDashboardViewModel(
             )
         }
 
+        val itemsById = customOrderedItems.associateBy { it.habit.id }
+        val displayItems = displayHabits.mapNotNull { itemsById[it.id] }
+
         HomeDashboardUiState(
             today = today,
             last5Days = last5Days,
             weekStartDay = prefs.weekStartDay,
             viewMode = prefs.dashboardViewMode,
-            habits = items,
+            sortMode = prefs.habitSortMode,
+            habits = displayItems,
+            customOrderedHabits = customOrderedItems,
             isLoading = false
         )
     }
@@ -251,6 +267,7 @@ class HomeDashboardViewModel(
     fun reorderHabits(orderedIds: List<Long>) {
         viewModelScope.launch {
             habitRepository.updateHabitOrders(orderedIds)
+            userPreferencesRepository.setHabitSortMode(HabitSortMode.CUSTOM_ORDER)
         }
     }
 
