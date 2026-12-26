@@ -14,8 +14,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -36,6 +34,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.habit_tracker.ui.screens.stats.components.ContributionHeatmap
 import com.example.habit_tracker.ui.screens.stats.components.HabitCalendarSheet
 import com.example.habit_tracker.ui.screens.stats.components.HabitHeatmapCard
+import com.example.habit_tracker.ui.theme.HabitSurfaceCard
 import com.example.habit_tracker.ui.theme.HabitTheme
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -67,12 +66,8 @@ fun StatsScreen(
                     .padding(16.dp),
                 contentAlignment = Alignment.Center
             ) {
-                ElevatedCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.elevatedCardColors(
-                        containerColor = MaterialTheme.colorScheme.surface
-                    )
+                HabitSurfaceCard(
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
                         modifier = Modifier
@@ -144,7 +139,9 @@ fun StatsScreen(
             today = uiState.today,
             weekStartDay = uiState.weekStartDay,
             onToggleDate = { date -> viewModel.toggleHabitOnDate(selectedHabitStats.habit.id, date) },
-            onDismiss = { selectedHabitIdForCalendar = null }
+            onDismiss = { selectedHabitIdForCalendar = null },
+            notesByDate = selectedHabitStats.notesByDate,
+            onSaveNote = { date, note -> viewModel.saveHabitNote(selectedHabitStats.habit.id, date, note) }
         )
     }
 }
@@ -165,12 +162,8 @@ private fun OverallContributionCard(
         heatmapColors.level4
     )
 
-    ElevatedCard(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.elevatedCardColors(
-            containerColor = MaterialTheme.colorScheme.surface
-        )
+    HabitSurfaceCard(
+        modifier = modifier.fillMaxWidth()
     ) {
         Column(
             modifier = Modifier

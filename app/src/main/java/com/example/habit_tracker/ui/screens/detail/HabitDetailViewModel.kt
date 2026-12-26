@@ -50,6 +50,9 @@ class HabitDetailViewModel(
         }
 
         val completedDates = logs.filter { it.isCompleted }.map { it.date }.toSet()
+        val notesByDate = logs
+            .filter { it.note.isNotBlank() }
+            .associate { it.date to it.note }
         val completedValueToday = logs.firstOrNull { it.date == today }?.completedValue ?: 0.0
         val weeklyCompletedCount = StreakCalculator.completionsInCurrentWeek(
             completedDates = completedDates,
@@ -102,6 +105,7 @@ class HabitDetailViewModel(
             completionRate30d = completionRate30d,
             totalCompletions = completedDates.size,
             completedDates = completedDates,
+            notesByDate = notesByDate,
             heatmap = heatmap,
             monthlyBars = monthlyBars,
             recentCompletedDates = recentCompletedDates,
@@ -126,6 +130,13 @@ class HabitDetailViewModel(
         if (date.isAfter(today)) return
         viewModelScope.launch {
             habitRepository.toggleHabitCompletion(habitId, date)
+        }
+    }
+
+    fun saveHabitNote(date: LocalDate, note: String) {
+        if (date.isAfter(today)) return
+        viewModelScope.launch {
+            habitRepository.saveHabitNote(habitId, date, note)
         }
     }
 

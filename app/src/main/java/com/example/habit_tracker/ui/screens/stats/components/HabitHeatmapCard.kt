@@ -16,8 +16,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.LocalFireDepartment
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -36,6 +34,8 @@ import androidx.compose.ui.unit.dp
 import com.example.habit_tracker.domain.model.HabitType
 import com.example.habit_tracker.ui.screens.stats.HabitHeatmapStats
 import com.example.habit_tracker.ui.theme.HabitIcons
+import com.example.habit_tracker.ui.theme.HabitSurfaceCard
+import com.example.habit_tracker.ui.theme.HabitTheme
 import java.time.LocalDate
 
 @Composable
@@ -59,18 +59,18 @@ fun HabitHeatmapCard(
         label = "habitHeatmapCheckBg"
     )
 
-    ElevatedCard(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.elevatedCardColors(
-            containerColor = MaterialTheme.colorScheme.surface
-        )
+    val compactMode = HabitTheme.appearance.compactMode
+    val contentPadding = if (compactMode) 12.dp else 16.dp
+    val contentSpacing = if (compactMode) 8.dp else 12.dp
+
+    HabitSurfaceCard(
+        modifier = modifier.fillMaxWidth()
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(contentPadding),
+            verticalArrangement = Arrangement.spacedBy(contentSpacing)
         ) {
             // Top Row: color dot + name/stats on left, square checkmark button on right
             Row(

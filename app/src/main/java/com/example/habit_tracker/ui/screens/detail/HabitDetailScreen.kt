@@ -1,5 +1,6 @@
 package com.example.habit_tracker.ui.screens.detail
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,9 +28,7 @@ import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
@@ -57,6 +56,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.habit_tracker.domain.model.HabitType
+import com.example.habit_tracker.ui.components.CheckInNoteDialog
 import com.example.habit_tracker.ui.screens.detail.components.MonthlyBarChart
 import com.example.habit_tracker.ui.screens.stats.HabitHeatmapStats
 import com.example.habit_tracker.ui.screens.stats.components.ContributionHeatmap
@@ -64,6 +64,8 @@ import com.example.habit_tracker.ui.screens.stats.components.HabitCalendarSheet
 import com.example.habit_tracker.ui.screens.today.components.AddEditHabitSheet
 import com.example.habit_tracker.ui.screens.today.components.formatScheduledDays
 import com.example.habit_tracker.ui.theme.HabitIcons
+import com.example.habit_tracker.ui.theme.HabitSurfaceCard
+import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
@@ -87,6 +89,7 @@ fun HabitDetailScreen(
     var showEditSheet by remember { mutableStateOf(false) }
     var showCalendarSheet by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
+    var noteEditingDate by remember { mutableStateOf<LocalDate?>(null) }
 
     LaunchedEffect(uiState.notFound) {
         if (uiState.notFound) {
@@ -182,12 +185,8 @@ fun HabitDetailScreen(
         ) {
             // Summary & Quick Check-In Card
             item {
-                ElevatedCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.elevatedCardColors(
-                        containerColor = MaterialTheme.colorScheme.surface
-                    )
+                HabitSurfaceCard(
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
                         modifier = Modifier
@@ -381,12 +380,8 @@ fun HabitDetailScreen(
             // Contribution Heatmap Card
             uiState.heatmap?.let { heatmap ->
                 item {
-                    ElevatedCard(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.elevatedCardColors(
-                            containerColor = MaterialTheme.colorScheme.surface
-                        )
+                    HabitSurfaceCard(
+                        modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
                             modifier = Modifier
@@ -424,12 +419,8 @@ fun HabitDetailScreen(
 
             // Monthly Progress Card
             item {
-                ElevatedCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.elevatedCardColors(
-                        containerColor = MaterialTheme.colorScheme.surface
-                    )
+                HabitSurfaceCard(
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
                         modifier = Modifier
@@ -453,12 +444,8 @@ fun HabitDetailScreen(
 
             // Recent Check-ins Card
             item {
-                ElevatedCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.elevatedCardColors(
-                        containerColor = MaterialTheme.colorScheme.surface
-                    )
+                HabitSurfaceCard(
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
                         modifier = Modifier
@@ -481,9 +468,11 @@ fun HabitDetailScreen(
                             )
                         } else {
                             uiState.recentCompletedDates.forEachIndexed { index, date ->
+                                val note = uiState.notesByDate[date]
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
+                                        .clickable { noteEditingDate = date }
                                         .padding(vertical = 6.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -494,11 +483,23 @@ fun HabitDetailScreen(
                                         tint = habitColor,
                                         modifier = Modifier.size(18.dp)
                                     )
-                                    Text(
-                                        text = date.format(RecentDateFormatter),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        Text(
+                                            text = date.format(RecentDateFormatter),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        if (!note.isNullOrBlank()) {
+                                            Text(
+                                                text = note,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
                                 }
                                 if (index < uiState.recentCompletedDates.lastIndex) {
                                     HorizontalDivider(
@@ -549,6 +550,7 @@ fun HabitDetailScreen(
                 completionRate30d = uiState.completionRate30d,
                 totalCompletions = uiState.totalCompletions,
                 completedDates = uiState.completedDates,
+                notesByDate = uiState.notesByDate,
                 heatmap = uiState.heatmap!!
             )
         }
@@ -557,8 +559,25 @@ fun HabitDetailScreen(
             today = uiState.today,
             weekStartDay = uiState.weekStartDay,
             onToggleDate = { date -> viewModel.toggleDate(date) },
-            onDismiss = { showCalendarSheet = false }
+            onDismiss = { showCalendarSheet = false },
+            notesByDate = uiState.notesByDate,
+            onSaveNote = { date, note -> viewModel.saveHabitNote(date, note) }
         )
+    }
+
+    noteEditingDate?.let { date ->
+        if (habit != null) {
+            CheckInNoteDialog(
+                habitName = habit.name,
+                date = date,
+                initialNote = uiState.notesByDate[date].orEmpty(),
+                onDismiss = { noteEditingDate = null },
+                onSave = { note ->
+                    viewModel.saveHabitNote(date, note)
+                    noteEditingDate = null
+                }
+            )
+        }
     }
 
     if (showDeleteDialog && habit != null) {
@@ -599,12 +618,8 @@ private fun MetricTile(
     accentColor: Color,
     modifier: Modifier = Modifier
 ) {
-    ElevatedCard(
-        modifier = modifier,
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.elevatedCardColors(
-            containerColor = MaterialTheme.colorScheme.surface
-        )
+    HabitSurfaceCard(
+        modifier = modifier
     ) {
         Column(
             modifier = Modifier
