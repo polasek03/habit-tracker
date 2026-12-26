@@ -7,9 +7,11 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,11 +39,10 @@ import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.StickyNote2
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -72,6 +73,8 @@ import androidx.compose.ui.unit.dp
 import com.example.habit_tracker.domain.model.HabitType
 import com.example.habit_tracker.ui.screens.today.TodayHabitItem
 import com.example.habit_tracker.ui.theme.HabitIcons
+import com.example.habit_tracker.ui.theme.HabitSurfaceCard
+import com.example.habit_tracker.ui.theme.HabitTheme
 import java.time.DayOfWeek
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
@@ -110,6 +113,7 @@ private fun formatHabitValue(value: Double): String {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun HabitCard(
     item: TodayHabitItem,
@@ -120,6 +124,7 @@ fun HabitCard(
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
     onClick: () -> Unit = {},
+    onLongClick: () -> Unit = {},
     isReorderMode: Boolean = false,
     dragHandleModifier: Modifier = Modifier,
     onIncrement: () -> Unit = {},
@@ -130,6 +135,8 @@ fun HabitCard(
     val isMeasurable = item.habit.type == HabitType.MEASURABLE
     val isCompleted = item.isCompletedToday && showCheckButton
     val haptic = LocalHapticFeedback.current
+    val compactMode = HabitTheme.appearance.compactMode
+    val verticalPadding = if (compactMode) 10.dp else 14.dp
     var menuExpanded by remember { mutableStateOf(false) }
     var showValueDialog by remember { mutableStateOf(false) }
     val trackColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
@@ -139,20 +146,22 @@ fun HabitCard(
         0.0
     }
 
-    ElevatedCard(
-        onClick = onClick,
-        enabled = !isReorderMode,
+    HabitSurfaceCard(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.elevatedCardColors(
-            containerColor = MaterialTheme.colorScheme.surface
-        ),
-        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 1.dp)
+        shape = RoundedCornerShape(16.dp)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(IntrinsicSize.Min),
+                .height(IntrinsicSize.Min)
+                .combinedClickable(
+                    enabled = !isReorderMode,
+                    onClick = onClick,
+                    onLongClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onLongClick()
+                    }
+                ),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
@@ -208,8 +217,8 @@ fun HabitCard(
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(start = 10.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                    .padding(start = 10.dp, top = verticalPadding, bottom = verticalPadding, end = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(if (compactMode) 2.dp else 4.dp)
             ) {
                 Text(
                     text = item.habit.name,
@@ -320,6 +329,15 @@ fun HabitCard(
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                             )
                         }
+                    }
+
+                    if (item.todayNote.isNotBlank()) {
+                        Icon(
+                            imageVector = Icons.Rounded.StickyNote2,
+                            contentDescription = "Has note",
+                            modifier = Modifier.size(13.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             }

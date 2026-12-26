@@ -132,7 +132,9 @@ fun HabitTrackerApp(
                         backupManager = HabitBackupManager(
                             appContainer.habitRepository,
                             appContainer.reminderScheduler
-                        )
+                        ),
+                        habitRepository = appContainer.habitRepository,
+                        reminderScheduler = appContainer.reminderScheduler
                     )
                 )
                 SettingsScreen(viewModel = settingsViewModel)
