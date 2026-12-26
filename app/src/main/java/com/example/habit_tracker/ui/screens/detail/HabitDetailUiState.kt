@@ -21,6 +21,7 @@ data class HabitDetailUiState(
     val totalCompletions: Int = 0,
     val completedDates: Set<LocalDate> = emptySet(),
     val notesByDate: Map<LocalDate, String> = emptyMap(),
+    val valuesByDate: Map<LocalDate, Double> = emptyMap(),
     val heatmap: HeatmapGrid? = null,
     val monthlyBars: List<MonthlyCompletionBar> = emptyList(),
     val recentCompletedDates: List<LocalDate> = emptyList(),

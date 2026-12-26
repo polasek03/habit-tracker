@@ -53,6 +53,9 @@ class HabitDetailViewModel(
         val notesByDate = logs
             .filter { it.note.isNotBlank() }
             .associate { it.date to it.note }
+        val positiveValuesByDate = logs
+            .filter { it.completedValue > 0.0 }
+            .associate { it.date to it.completedValue }
         val completedValueToday = logs.firstOrNull { it.date == today }?.completedValue ?: 0.0
         val weeklyCompletedCount = StreakCalculator.completionsInCurrentWeek(
             completedDates = completedDates,
@@ -106,6 +109,7 @@ class HabitDetailViewModel(
             totalCompletions = completedDates.size,
             completedDates = completedDates,
             notesByDate = notesByDate,
+            valuesByDate = positiveValuesByDate,
             heatmap = heatmap,
             monthlyBars = monthlyBars,
             recentCompletedDates = recentCompletedDates,
@@ -151,6 +155,14 @@ class HabitDetailViewModel(
         val habit = uiState.value.habit ?: return
         viewModelScope.launch {
             habitRepository.setHabitProgress(habitId, today, value, habit.targetValue)
+        }
+    }
+
+    fun setProgressOnDate(date: LocalDate, value: Double) {
+        if (date.isAfter(today)) return
+        val habit = uiState.value.habit ?: return
+        viewModelScope.launch {
+            habitRepository.setHabitProgress(habitId, date, value, habit.targetValue)
         }
     }
 

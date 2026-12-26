@@ -44,6 +44,7 @@ fun HabitHeatmapCard(
     today: LocalDate,
     onToggleToday: () -> Unit,
     onHeatmapClick: () -> Unit,
+    onHeaderClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val habitColor = remember(stats.habit.colorHex) { Color(stats.habit.colorHex) }
@@ -79,7 +80,17 @@ fun HabitHeatmapCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Column(
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .weight(1f)
+                        .then(
+                            if (onHeaderClick != null) {
+                                Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable(onClick = onHeaderClick)
+                            } else {
+                                Modifier
+                            }
+                        ),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Row(

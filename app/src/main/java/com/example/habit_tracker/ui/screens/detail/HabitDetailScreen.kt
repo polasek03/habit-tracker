@@ -561,7 +561,9 @@ fun HabitDetailScreen(
             onToggleDate = { date -> viewModel.toggleDate(date) },
             onDismiss = { showCalendarSheet = false },
             notesByDate = uiState.notesByDate,
-            onSaveNote = { date, note -> viewModel.saveHabitNote(date, note) }
+            onSaveNote = { date, note -> viewModel.saveHabitNote(date, note) },
+            valuesByDate = uiState.valuesByDate,
+            onSetDateValue = { date, value -> viewModel.setProgressOnDate(date, value) }
         )
     }
 

@@ -14,7 +14,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -41,6 +45,7 @@ import com.example.habit_tracker.ui.theme.HabitTheme
 @Composable
 fun StatsScreen(
     viewModel: StatsViewModel,
+    onBack: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -54,6 +59,16 @@ fun StatsScreen(
         modifier = modifier.fillMaxSize(),
         topBar = {
             TopAppBar(
+                navigationIcon = {
+                    if (onBack != null) {
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = "Back"
+                            )
+                        }
+                    }
+                },
                 title = { Text(text = "Stats") }
             )
         }
@@ -141,7 +156,11 @@ fun StatsScreen(
             onToggleDate = { date -> viewModel.toggleHabitOnDate(selectedHabitStats.habit.id, date) },
             onDismiss = { selectedHabitIdForCalendar = null },
             notesByDate = selectedHabitStats.notesByDate,
-            onSaveNote = { date, note -> viewModel.saveHabitNote(selectedHabitStats.habit.id, date, note) }
+            onSaveNote = { date, note -> viewModel.saveHabitNote(selectedHabitStats.habit.id, date, note) },
+            valuesByDate = selectedHabitStats.valuesByDate,
+            onSetDateValue = { date, value ->
+                viewModel.setHabitValueOnDate(selectedHabitStats.habit.id, date, value)
+            }
         )
     }
 }

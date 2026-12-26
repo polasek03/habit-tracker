@@ -18,6 +18,7 @@ data class HabitHeatmapStats(
     val totalCompletions: Int,
     val completedDates: Set<LocalDate>,
     val notesByDate: Map<LocalDate, String> = emptyMap(),
+    val valuesByDate: Map<LocalDate, Double> = emptyMap(),
     val heatmap: HeatmapGrid
 )
 
