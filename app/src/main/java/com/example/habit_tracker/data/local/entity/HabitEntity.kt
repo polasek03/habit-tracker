@@ -12,6 +12,7 @@ data class HabitEntity(
     val type: String,
     val targetValue: Double,
     val unit: String,
+    val weeklyTarget: Int? = null,
     val colorHex: Long,
     val iconName: String,
     val scheduledDaysMask: Int,

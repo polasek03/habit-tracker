@@ -39,6 +39,7 @@ object HabitBackupSerializer {
                 put("type", habit.type.name)
                 put("targetValue", habit.targetValue)
                 put("unit", habit.unit)
+                put("weeklyTarget", habit.weeklyTarget ?: JSONObject.NULL)
                 put("colorHex", habit.colorHex)
                 put("iconName", habit.iconName)
                 put("scheduledDaysMask", ScheduleUtils.daysToBitmask(habit.scheduledDays))
@@ -60,6 +61,7 @@ object HabitBackupSerializer {
                 put("dateEpochDay", log.date.toEpochDay())
                 put("completedValue", log.completedValue)
                 put("isCompleted", log.isCompleted)
+                put("note", log.note)
                 put("completedAtEpochMillis", log.completedAtEpochMillis)
             }
             logsArray.put(obj)
@@ -131,6 +133,7 @@ object HabitBackupSerializer {
                         type = type,
                         targetValue = obj.optDouble("targetValue", 1.0),
                         unit = obj.optString("unit", ""),
+                        weeklyTarget = if (obj.isNull("weeklyTarget")) null else obj.optInt("weeklyTarget").takeIf { it > 0 },
                         colorHex = obj.optLong("colorHex", 0xFF577399),
                         iconName = obj.optString("iconName", "check_circle"),
                         scheduledDays = scheduledDays,
@@ -158,6 +161,7 @@ object HabitBackupSerializer {
                         date = LocalDate.ofEpochDay(obj.optLong("dateEpochDay")),
                         completedValue = obj.optDouble("completedValue", 1.0),
                         isCompleted = obj.optBoolean("isCompleted", true),
+                        note = obj.optString("note", ""),
                         completedAtEpochMillis = obj.optLong(
                             "completedAtEpochMillis",
                             System.currentTimeMillis()

@@ -16,6 +16,7 @@ fun HabitEntity.toDomain(): Habit = Habit(
     type = runCatching { HabitType.valueOf(type) }.getOrDefault(HabitType.YES_NO),
     targetValue = targetValue,
     unit = unit,
+    weeklyTarget = weeklyTarget,
     colorHex = colorHex,
     iconName = iconName,
     scheduledDays = ScheduleUtils.bitmaskToDays(scheduledDaysMask),
@@ -32,6 +33,7 @@ fun Habit.toEntity(): HabitEntity = HabitEntity(
     type = type.name,
     targetValue = targetValue,
     unit = unit,
+    weeklyTarget = weeklyTarget,
     colorHex = colorHex,
     iconName = iconName,
     scheduledDaysMask = ScheduleUtils.daysToBitmask(scheduledDays),
@@ -47,6 +49,7 @@ fun HabitLogEntity.toDomain(): HabitLog = HabitLog(
     date = LocalDate.ofEpochDay(dateEpochDay),
     completedValue = completedValue,
     isCompleted = isCompleted,
+    note = note,
     completedAtEpochMillis = completedAtEpochMillis
 )
 
@@ -56,5 +59,6 @@ fun HabitLog.toEntity(): HabitLogEntity = HabitLogEntity(
     dateEpochDay = date.toEpochDay(),
     completedValue = completedValue,
     isCompleted = isCompleted,
+    note = note,
     completedAtEpochMillis = completedAtEpochMillis
 )

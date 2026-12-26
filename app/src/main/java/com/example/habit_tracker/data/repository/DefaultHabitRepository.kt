@@ -100,6 +100,43 @@ class DefaultHabitRepository(
         return completed
     }
 
+    override suspend fun setHabitProgress(
+        habitId: Long,
+        date: LocalDate,
+        value: Double,
+        targetValue: Double
+    ) {
+        val epochDay = date.toEpochDay()
+        val clamped = value.coerceAtLeast(0.0)
+        val existing = habitLogDao.getLogForHabitAndDate(habitId, epochDay)
+        if (clamped <= 0.0 && existing?.note.isNullOrBlank()) {
+            habitLogDao.deleteLog(habitId, epochDay)
+        } else {
+            val log = HabitLogEntity(
+                id = existing?.id ?: 0,
+                habitId = habitId,
+                dateEpochDay = epochDay,
+                completedValue = clamped,
+                isCompleted = clamped >= targetValue.coerceAtLeast(0.0001),
+                note = existing?.note ?: "",
+                completedAtEpochMillis = System.currentTimeMillis()
+            )
+            habitLogDao.upsertLog(log)
+        }
+        onDataChanged()
+    }
+
+    override suspend fun adjustHabitProgress(
+        habitId: Long,
+        date: LocalDate,
+        delta: Double,
+        targetValue: Double
+    ) {
+        val current = habitLogDao.getLogForHabitAndDate(habitId, date.toEpochDay())
+            ?.completedValue ?: 0.0
+        setHabitProgress(habitId, date, (current + delta).coerceAtLeast(0.0), targetValue)
+    }
+
     override suspend fun insertLogDirect(log: HabitLog) {
         habitLogDao.upsertLog(log.toEntity())
         onDataChanged()

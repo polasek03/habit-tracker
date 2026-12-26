@@ -8,5 +8,6 @@ data class HabitLog(
     val date: LocalDate,
     val completedValue: Double = 1.0,
     val isCompleted: Boolean = true,
+    val note: String = "",
     val completedAtEpochMillis: Long = System.currentTimeMillis()
 )

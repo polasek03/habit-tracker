@@ -7,5 +7,6 @@ package com.example.habit_tracker.domain.model
  * future `MEASURABLE` extension (e.g., pages read, liters of water).
  */
 enum class HabitType {
-    YES_NO
+    YES_NO,
+    MEASURABLE
 }

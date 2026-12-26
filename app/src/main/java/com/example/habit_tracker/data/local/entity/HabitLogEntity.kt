@@ -27,5 +27,6 @@ data class HabitLogEntity(
     val dateEpochDay: Long,
     val completedValue: Double,
     val isCompleted: Boolean,
+    val note: String = "",
     val completedAtEpochMillis: Long
 )
