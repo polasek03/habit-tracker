@@ -8,5 +8,8 @@ object WidgetUpdater {
         runCatching {
             HabitChecklistWidget().updateAll(context)
         }
+        runCatching {
+            HabitHeatmapWidget().updateAll(context)
+        }
     }
 }
