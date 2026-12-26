@@ -6,7 +6,9 @@ import java.time.LocalDate
 data class TodayHabitItem(
     val habit: Habit,
     val isCompletedToday: Boolean,
-    val currentStreak: Int
+    val currentStreak: Int,
+    val completedValueToday: Double = 0.0,
+    val weeklyCompletedCount: Int = 0
 )
 
 data class TodayUiState(

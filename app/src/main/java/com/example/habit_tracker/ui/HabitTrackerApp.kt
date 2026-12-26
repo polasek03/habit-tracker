@@ -89,7 +89,8 @@ fun HabitTrackerApp(
                 val todayViewModel: TodayViewModel = viewModel(
                     factory = TodayViewModel.factory(
                         habitRepository = appContainer.habitRepository,
-                        reminderScheduler = appContainer.reminderScheduler
+                        reminderScheduler = appContainer.reminderScheduler,
+                        userPreferencesRepository = appContainer.userPreferencesRepository
                     )
                 )
                 TodayScreen(

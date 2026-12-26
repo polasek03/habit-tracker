@@ -6,6 +6,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -21,9 +22,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Delete
@@ -32,6 +36,8 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -39,8 +45,10 @@ import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,12 +58,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.habit_tracker.domain.model.HabitType
 import com.example.habit_tracker.ui.screens.today.TodayHabitItem
 import com.example.habit_tracker.ui.theme.HabitIcons
 import java.time.DayOfWeek
@@ -88,6 +102,14 @@ fun formatScheduledDays(days: Set<DayOfWeek>): String {
     }
 }
 
+private fun formatHabitValue(value: Double): String {
+    return if (value % 1.0 == 0.0) {
+        value.toLong().toString()
+    } else {
+        "%.2f".format(Locale.US, value).trimEnd('0').trimEnd('.')
+    }
+}
+
 @Composable
 fun HabitCard(
     item: TodayHabitItem,
@@ -99,12 +121,23 @@ fun HabitCard(
     modifier: Modifier = Modifier,
     onClick: () -> Unit = {},
     isReorderMode: Boolean = false,
-    dragHandleModifier: Modifier = Modifier
+    dragHandleModifier: Modifier = Modifier,
+    onIncrement: () -> Unit = {},
+    onDecrement: () -> Unit = {},
+    onSetValue: (Double) -> Unit = {}
 ) {
     val habitColor = Color(item.habit.colorHex)
+    val isMeasurable = item.habit.type == HabitType.MEASURABLE
     val isCompleted = item.isCompletedToday && showCheckButton
     val haptic = LocalHapticFeedback.current
     var menuExpanded by remember { mutableStateOf(false) }
+    var showValueDialog by remember { mutableStateOf(false) }
+    val trackColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+    val progressFraction = if (isMeasurable) {
+        (item.completedValueToday / item.habit.targetValue.coerceAtLeast(0.0001)).coerceIn(0.0, 1.0)
+    } else {
+        0.0
+    }
 
     ElevatedCard(
         onClick = onClick,
@@ -132,17 +165,44 @@ fun HabitCard(
             Box(
                 modifier = Modifier
                     .padding(start = 12.dp)
-                    .size(34.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(habitColor.copy(alpha = 0.14f)),
+                    .size(40.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = HabitIcons.iconFor(item.habit.iconName),
-                    contentDescription = null,
-                    tint = habitColor,
-                    modifier = Modifier.size(18.dp)
-                )
+                if (isMeasurable) {
+                    Canvas(modifier = Modifier.size(40.dp)) {
+                        val strokeWidth = 3.dp.toPx()
+                        drawArc(
+                            color = trackColor,
+                            startAngle = 0f,
+                            sweepAngle = 360f,
+                            useCenter = false,
+                            style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+                        )
+                        if (progressFraction > 0.0) {
+                            drawArc(
+                                color = habitColor,
+                                startAngle = -90f,
+                                sweepAngle = (progressFraction * 360.0).toFloat(),
+                                useCenter = false,
+                                style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+                            )
+                        }
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(habitColor.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = HabitIcons.iconFor(item.habit.iconName),
+                        contentDescription = null,
+                        tint = habitColor,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
 
             Column(
@@ -178,11 +238,30 @@ fun HabitCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(
-                        text = formatScheduledDays(item.habit.scheduledDays),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    if (isMeasurable) {
+                        val unitSuffix = if (item.habit.unit.isNotBlank()) " ${item.habit.unit}" else ""
+                        Text(
+                            text = "${formatHabitValue(item.completedValueToday)} / ${formatHabitValue(item.habit.targetValue)}$unitSuffix",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (item.isCompletedToday) habitColor else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    val weeklyTarget = item.habit.weeklyTarget
+                    if (weeklyTarget != null) {
+                        val weeklyGoalMet = item.weeklyCompletedCount >= weeklyTarget
+                        Text(
+                            text = "${item.weeklyCompletedCount}/$weeklyTarget this week",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (weeklyGoalMet) habitColor else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else if (!isMeasurable) {
+                        Text(
+                            text = formatScheduledDays(item.habit.scheduledDays),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
 
                     item.habit.reminderTime?.let { reminderTime ->
                         Row(
@@ -204,6 +283,7 @@ fun HabitCard(
                     }
 
                     if (item.currentStreak > 0) {
+                        val streakSuffix = if (item.habit.weeklyTarget != null) "w" else "d"
                         Surface(
                             shape = RoundedCornerShape(50),
                             color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.14f)
@@ -220,7 +300,7 @@ fun HabitCard(
                                     tint = MaterialTheme.colorScheme.tertiary
                                 )
                                 Text(
-                                    text = "${item.currentStreak}d",
+                                    text = "${item.currentStreak}$streakSuffix",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.tertiary
                                 )
@@ -262,7 +342,78 @@ fun HabitCard(
                     modifier = Modifier.padding(end = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (showCheckButton) {
+                    if (showCheckButton && isMeasurable) {
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(28.dp)
+                                        .clip(CircleShape)
+                                        .clickable(
+                                            enabled = item.completedValueToday > 0.0,
+                                            onClick = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                onDecrement()
+                                            }
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Remove,
+                                        contentDescription = "Decrease progress",
+                                        tint = if (item.completedValueToday > 0.0) {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
+                                        },
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+
+                                Text(
+                                    text = formatHabitValue(item.completedValueToday),
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontWeight = FontWeight.SemiBold
+                                    ),
+                                    color = if (item.isCompletedToday) habitColor else MaterialTheme.colorScheme.onSurface,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier
+                                        .widthIn(min = 24.dp)
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .clickable { showValueDialog = true }
+                                        .padding(horizontal = 4.dp, vertical = 2.dp)
+                                )
+
+                                Box(
+                                    modifier = Modifier
+                                        .size(28.dp)
+                                        .clip(CircleShape)
+                                        .background(habitColor.copy(alpha = 0.16f))
+                                        .clickable(
+                                            onClick = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                onIncrement()
+                                            }
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Add,
+                                        contentDescription = "Increase progress",
+                                        tint = habitColor,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                        }
+                    } else if (showCheckButton) {
                         val circleFill by animateColorAsState(
                             targetValue = if (item.isCompletedToday) habitColor else Color.Transparent,
                             label = "habitCheckFill"
@@ -374,5 +525,65 @@ fun HabitCard(
                 }
             }
         }
+    }
+
+    if (showValueDialog) {
+        var valueInput by remember(showValueDialog) {
+            mutableStateOf(
+                if (item.completedValueToday == 0.0) "" else formatHabitValue(item.completedValueToday)
+            )
+        }
+        var valueError by remember(showValueDialog) { mutableStateOf(false) }
+
+        AlertDialog(
+            onDismissRequest = { showValueDialog = false },
+            title = { Text(text = item.habit.name) },
+            text = {
+                OutlinedTextField(
+                    value = valueInput,
+                    onValueChange = {
+                        valueInput = it
+                        if (valueError) {
+                            val parsed = it.toDoubleOrNull()
+                            if (parsed != null && parsed >= 0.0) valueError = false
+                        }
+                    },
+                    label = {
+                        val unitLabel = if (item.habit.unit.isNotBlank()) " (${item.habit.unit})" else ""
+                        Text("Value$unitLabel")
+                    },
+                    placeholder = { Text(formatHabitValue(item.habit.targetValue)) },
+                    singleLine = true,
+                    isError = valueError,
+                    supportingText = if (valueError) {
+                        { Text("Enter a valid number >= 0") }
+                    } else {
+                        null
+                    },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val parsed = valueInput.toDoubleOrNull()
+                        if (parsed != null && parsed >= 0.0) {
+                            onSetValue(parsed)
+                            showValueDialog = false
+                        } else {
+                            valueError = true
+                        }
+                    }
+                ) {
+                    Text("Save")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showValueDialog = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 }

@@ -373,7 +373,10 @@ fun TodayScreen(
                             },
                             onArchive = { onArchiveHabit(item.habit) },
                             onDelete = { habitPendingDelete = item.habit },
-                            onClick = { onHabitClick(item.habit.id) }
+                            onClick = { onHabitClick(item.habit.id) },
+                            onIncrement = { viewModel.adjustHabitProgress(item.habit, 1.0) },
+                            onDecrement = { viewModel.adjustHabitProgress(item.habit, -1.0) },
+                            onSetValue = { v -> viewModel.setHabitProgress(item.habit, v) }
                         )
                     }
                 }
@@ -416,7 +419,7 @@ fun TodayScreen(
                 showAddEditSheet = false
                 editingHabit = null
             },
-            onSave = { name, description, colorHex, scheduledDays, reminderTime, iconName ->
+            onSave = { name, description, colorHex, scheduledDays, reminderTime, iconName, type, targetValue, unit, weeklyTarget ->
                 viewModel.saveHabit(
                     existingHabit = editingHabit,
                     name = name,
@@ -424,7 +427,11 @@ fun TodayScreen(
                     colorHex = colorHex,
                     scheduledDays = scheduledDays,
                     reminderTime = reminderTime,
-                    iconName = iconName
+                    iconName = iconName,
+                    type = type,
+                    targetValue = targetValue,
+                    unit = unit,
+                    weeklyTarget = weeklyTarget
                 )
                 showAddEditSheet = false
                 editingHabit = null
