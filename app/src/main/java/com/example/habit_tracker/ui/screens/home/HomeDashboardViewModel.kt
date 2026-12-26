@@ -1,0 +1,274 @@
+package com.example.habit_tracker.ui.screens.home
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import com.example.habit_tracker.data.preferences.UserPreferencesRepository
+import com.example.habit_tracker.data.reminder.NoOpReminderScheduler
+import com.example.habit_tracker.data.reminder.ReminderScheduler
+import com.example.habit_tracker.data.repository.HabitRepository
+import com.example.habit_tracker.domain.logic.HeatmapCalculator
+import com.example.habit_tracker.domain.logic.ScheduleUtils
+import com.example.habit_tracker.domain.logic.StreakCalculator
+import com.example.habit_tracker.domain.model.DashboardViewMode
+import com.example.habit_tracker.domain.model.Habit
+import com.example.habit_tracker.domain.model.HabitType
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.LocalTime
+
+class HomeDashboardViewModel(
+    private val habitRepository: HabitRepository,
+    private val userPreferencesRepository: UserPreferencesRepository,
+    private val reminderScheduler: ReminderScheduler = NoOpReminderScheduler,
+    private val todayProvider: () -> LocalDate = { LocalDate.now() },
+    private val computationDispatcher: CoroutineDispatcher = Dispatchers.Default
+) : ViewModel() {
+
+    private val today: LocalDate = todayProvider()
+    private val last5Days: List<LocalDate> = (4L downTo 0L).map { today.minusDays(it) }
+
+    val uiState: StateFlow<HomeDashboardUiState> = combine(
+        habitRepository.observeActiveHabits(),
+        habitRepository.observeLogsInRange(today.minusWeeks(53), today),
+        userPreferencesRepository.preferencesFlow
+    ) { activeHabits, logs, prefs ->
+        val logsByHabit = logs.groupBy { it.habitId }
+        val thirtyDaysStart = today.minusDays(29)
+
+        val items = activeHabits.map { habit ->
+            val habitLogs = logsByHabit[habit.id].orEmpty()
+            val completedDates: Set<LocalDate> = habitLogs
+                .filter { it.isCompleted }
+                .map { it.date }
+                .toSet()
+            val valuesByDate: Map<LocalDate, Double> = habitLogs
+                .associate { it.date to it.completedValue }
+            val notesByDate: Map<LocalDate, String> = habitLogs
+                .filter { it.note.isNotBlank() }
+                .associate { it.date to it.note }
+            val todayLog = habitLogs.firstOrNull { it.date == today }
+            val completedValueToday = todayLog?.completedValue ?: 0.0
+            val todayNote = todayLog?.note.orEmpty()
+            val isScheduledToday = ScheduleUtils.isScheduledOn(habit, today)
+            val weeklyCompletedCount = StreakCalculator.completionsInCurrentWeek(
+                completedDates = completedDates,
+                today = today,
+                weekStartDay = prefs.weekStartDay
+            )
+            val streaks = StreakCalculator.calculateStreaks(
+                habit = habit,
+                completedDates = completedDates,
+                today = today,
+                weekStartDay = prefs.weekStartDay
+            )
+            val completionRate30d = HeatmapCalculator.calculateCompletionRate(
+                scheduledDays = habit.scheduledDays,
+                completedDates = completedDates,
+                startDate = thirtyDaysStart,
+                endDate = today
+            )
+            val heatmap = if (habit.type == HabitType.MEASURABLE) {
+                HeatmapCalculator.buildMeasurableHabitHeatmap(
+                    valuesByDate = valuesByDate,
+                    targetValue = habit.targetValue,
+                    today = today,
+                    weekStartDay = prefs.weekStartDay
+                )
+            } else {
+                HeatmapCalculator.buildHabitHeatmap(
+                    completedDates = completedDates,
+                    today = today,
+                    weekStartDay = prefs.weekStartDay
+                )
+            }
+
+            HomeHabitItem(
+                habit = habit,
+                isScheduledToday = isScheduledToday,
+                isCompletedToday = today in completedDates,
+                completedValueToday = completedValueToday,
+                weeklyCompletedCount = weeklyCompletedCount,
+                currentStreak = streaks.currentStreak,
+                longestStreak = streaks.longestStreak,
+                completionRate30d = completionRate30d,
+                totalCompletions = completedDates.size,
+                completedDates = completedDates,
+                valuesByDate = valuesByDate,
+                notesByDate = notesByDate,
+                heatmap = heatmap,
+                todayNote = todayNote
+            )
+        }
+
+        HomeDashboardUiState(
+            today = today,
+            last5Days = last5Days,
+            weekStartDay = prefs.weekStartDay,
+            viewMode = prefs.dashboardViewMode,
+            habits = items,
+            isLoading = false
+        )
+    }
+        .flowOn(computationDispatcher)
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = HomeDashboardUiState(today = today, last5Days = last5Days)
+        )
+
+    fun setViewMode(mode: DashboardViewMode) {
+        viewModelScope.launch {
+            userPreferencesRepository.setDashboardViewMode(mode)
+        }
+    }
+
+    fun toggleHabitOnDate(habit: Habit, date: LocalDate) {
+        if (date.isAfter(today)) return
+        viewModelScope.launch {
+            if (habit.type == HabitType.MEASURABLE) {
+                habitRepository.adjustHabitProgress(habit.id, date, 1.0, habit.targetValue)
+            } else {
+                habitRepository.toggleHabitCompletion(habit.id, date)
+            }
+        }
+    }
+
+    fun setHabitValueOnDate(habit: Habit, date: LocalDate, value: Double) {
+        if (date.isAfter(today)) return
+        viewModelScope.launch {
+            habitRepository.setHabitProgress(habit.id, date, value, habit.targetValue)
+        }
+    }
+
+    fun adjustHabitProgress(habit: Habit, delta: Double) {
+        viewModelScope.launch {
+            habitRepository.adjustHabitProgress(habit.id, today, delta, habit.targetValue)
+        }
+    }
+
+    fun saveHabitNote(habitId: Long, date: LocalDate, note: String) {
+        if (date.isAfter(today)) return
+        viewModelScope.launch {
+            habitRepository.saveHabitNote(habitId, date, note)
+        }
+    }
+
+    fun saveHabit(
+        existingHabit: Habit?,
+        name: String,
+        description: String,
+        colorHex: Long,
+        scheduledDays: Set<DayOfWeek>,
+        reminderTime: LocalTime? = null,
+        iconName: String = existingHabit?.iconName ?: "check_circle",
+        type: HabitType = existingHabit?.type ?: HabitType.YES_NO,
+        targetValue: Double = existingHabit?.targetValue ?: 1.0,
+        unit: String = existingHabit?.unit ?: "",
+        weeklyTarget: Int? = existingHabit?.weeklyTarget
+    ) {
+        val trimmedName = name.trim()
+        val trimmedDescription = description.trim()
+        val trimmedUnit = unit.trim()
+        if (trimmedName.isEmpty() || scheduledDays.isEmpty()) return
+
+        viewModelScope.launch {
+            if (existingHabit == null) {
+                val newHabit = Habit(
+                    name = trimmedName,
+                    description = trimmedDescription,
+                    type = type,
+                    targetValue = targetValue,
+                    unit = trimmedUnit,
+                    weeklyTarget = weeklyTarget,
+                    colorHex = colorHex,
+                    iconName = iconName,
+                    scheduledDays = scheduledDays,
+                    reminderTime = reminderTime,
+                    sortOrder = uiState.value.habits.size,
+                    createdAt = today
+                )
+                val newId = habitRepository.createHabit(newHabit)
+                if (reminderTime != null) {
+                    reminderScheduler.scheduleReminder(newHabit.copy(id = newId))
+                }
+            } else {
+                val updated = existingHabit.copy(
+                    name = trimmedName,
+                    description = trimmedDescription,
+                    type = type,
+                    targetValue = targetValue,
+                    unit = trimmedUnit,
+                    weeklyTarget = weeklyTarget,
+                    colorHex = colorHex,
+                    iconName = iconName,
+                    scheduledDays = scheduledDays,
+                    reminderTime = reminderTime
+                )
+                habitRepository.updateHabit(updated)
+                if (reminderTime != null) {
+                    reminderScheduler.scheduleReminder(updated)
+                } else {
+                    reminderScheduler.cancelReminder(updated.id)
+                }
+            }
+        }
+    }
+
+    fun archiveHabit(habitId: Long) {
+        viewModelScope.launch {
+            habitRepository.setHabitArchived(habitId, true)
+            reminderScheduler.cancelReminder(habitId)
+        }
+    }
+
+    fun unarchiveHabit(habitId: Long) {
+        viewModelScope.launch {
+            habitRepository.setHabitArchived(habitId, false)
+            val habit = habitRepository.observeHabitById(habitId).firstOrNull()
+            if (habit != null && habit.reminderTime != null) {
+                reminderScheduler.scheduleReminder(habit)
+            }
+        }
+    }
+
+    fun deleteHabit(habitId: Long) {
+        viewModelScope.launch {
+            reminderScheduler.cancelReminder(habitId)
+            habitRepository.deleteHabit(habitId)
+        }
+    }
+
+    fun reorderHabits(orderedIds: List<Long>) {
+        viewModelScope.launch {
+            habitRepository.updateHabitOrders(orderedIds)
+        }
+    }
+
+    companion object {
+        fun factory(
+            habitRepository: HabitRepository,
+            userPreferencesRepository: UserPreferencesRepository,
+            reminderScheduler: ReminderScheduler = NoOpReminderScheduler
+        ): ViewModelProvider.Factory =
+            object : ViewModelProvider.Factory {
+                @Suppress("UNCHECKED_CAST")
+                override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                    return HomeDashboardViewModel(
+                        habitRepository = habitRepository,
+                        userPreferencesRepository = userPreferencesRepository,
+                        reminderScheduler = reminderScheduler
+                    ) as T
+                }
+            }
+    }
+}
