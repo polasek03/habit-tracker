@@ -176,6 +176,7 @@ fun AddEditHabitSheet(
     var daysError by remember { mutableStateOf(false) }
     var subtasksError by remember { mutableStateOf(false) }
     var editingSubtaskTimeIndex by remember { mutableStateOf<Int?>(null) }
+    var colorPickerSubtaskIndex by remember { mutableStateOf<Int?>(null) }
 
     val subtaskDrafts = remember(existingHabit) {
         mutableStateListOf<SubtaskDraft>().apply {
@@ -192,8 +193,8 @@ fun AddEditHabitSheet(
                     )
                 }
             } else {
-                add(SubtaskDraft(id = 0, title = "", colorHex = 0xFF577399L))
-                add(SubtaskDraft(id = 1, title = "", colorHex = 0xFFFE5F55L))
+                add(SubtaskDraft(id = 0, title = "", colorHex = 0xFF2563EBL))
+                add(SubtaskDraft(id = 1, title = "", colorHex = 0xFFF97316L))
             }
         }
     }
@@ -278,9 +279,9 @@ fun AddEditHabitSheet(
                             onClick = {
                                 habitType = type
                                 if (type == HabitType.MULTITASK && existingHabit == null &&
-                                    (selectedColorHex == 0xFF577399L || selectedColorHex == 0xFFFE5F55L)
+                                    (selectedColorHex == 0xFF2563EBL || selectedColorHex == 0xFFF97316L)
                                 ) {
-                                    selectedColorHex = 0xFF2EA043L
+                                    selectedColorHex = 0xFF22C55EL
                                 }
                                 if (type != HabitType.MEASURABLE) targetValueError = false
                                 if (type != HabitType.MULTITASK) subtasksError = false
@@ -342,9 +343,7 @@ fun AddEditHabitSheet(
                                                     shape = CircleShape
                                                 )
                                                 .clickable {
-                                                    val currentIdx = HabitColorPresets.indexOf(draft.colorHex)
-                                                    val nextColor = HabitColorPresets[(currentIdx + 1) % HabitColorPresets.size]
-                                                    subtaskDrafts[index] = draft.copy(colorHex = nextColor)
+                                                    colorPickerSubtaskIndex = index
                                                 }
                                         )
 
@@ -857,6 +856,64 @@ fun AddEditHabitSheet(
                     Text(if (existingHabit == null) "Create" else "Save")
                 }
             }
+        }
+    }
+
+    colorPickerSubtaskIndex?.let { idx ->
+        val draft = subtaskDrafts.getOrNull(idx)
+        if (draft != null) {
+            AlertDialog(
+                onDismissRequest = { colorPickerSubtaskIndex = null },
+                title = { Text("Choose Subtask Color") },
+                text = {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        HabitColorPresets.forEach { preset ->
+                            val isSelected = preset == draft.colorHex
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(preset))
+                                    .then(
+                                        if (isSelected) {
+                                            Modifier.border(
+                                                width = 2.dp,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                shape = CircleShape
+                                            )
+                                        } else {
+                                            Modifier
+                                        }
+                                    )
+                                    .clickable {
+                                        subtaskDrafts[idx] = draft.copy(colorHex = preset)
+                                        colorPickerSubtaskIndex = null
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (isSelected) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Check,
+                                        contentDescription = "Selected color",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { colorPickerSubtaskIndex = null }) {
+                        Text("Cancel")
+                    }
+                }
+            )
+        } else {
+            colorPickerSubtaskIndex = null
         }
     }
 

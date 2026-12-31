@@ -88,22 +88,22 @@ val DarkHeatmapColors = HeatmapColors(
 )
 
 val HabitColorPresets: List<Long> = listOf(
-    0xFF577399L, // Steel Blue
-    0xFFFE5F55L, // Coral Red
-    0xFF495867L, // Slate Charcoal
-    0xFF2A9D8FL, // Teal
-    0xFFE9A825L, // Amber
-    0xFF7C6CF6L, // Violet
-    0xFF2EA043L, // Emerald
-    0xFFE05A8DL, // Rose
+    0xFF2563EBL, // Royal Blue
+    0xFFEF4444L, // Crimson Red
+    0xFF22C55EL, // Vivid Green
+    0xFFF59E0BL, // Golden Amber
+    0xFF8B5CF6L, // Electric Violet
+    0xFF06B6D4L, // Bright Cyan
+    0xFFEC4899L, // Hot Pink
+    0xFFF97316L, // Vibrant Orange
+    0xFF10B981L, // Emerald
     0xFF3B82F6L, // Sky Blue
-    0xFFF97316L, // Tangerine
-    0xFF14B8A6L, // Mint Teal
-    0xFFA855F7L, // Amethyst
-    0xFF65A30DL, // Olive Lime
-    0xFFEC4899L, // Magenta
-    0xFF0EA5E9L, // Cerulean
-    0xFF8B5E3CL  // Warm Espresso
+    0xFF6366F1L, // Indigo
+    0xFFA855F7L, // Purple
+    0xFF84CC16L, // Lime Green
+    0xFF14B8A6L, // Teal
+    0xFFEAB308L, // Sunny Yellow
+    0xFFF43F5EL  // Rose Red
 )
 
 @Immutable
