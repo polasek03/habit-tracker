@@ -35,6 +35,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.habit_tracker.domain.model.HabitType
+import com.example.habit_tracker.ui.components.HabitSubtaskDialog
 import com.example.habit_tracker.ui.screens.stats.components.ContributionHeatmap
 import com.example.habit_tracker.ui.screens.stats.components.HabitCalendarSheet
 import com.example.habit_tracker.ui.screens.stats.components.HabitHeatmapCard
@@ -50,9 +52,13 @@ fun StatsScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var selectedHabitIdForCalendar by remember { mutableStateOf<Long?>(null) }
+    var subtaskTargetId by remember { mutableStateOf<Long?>(null) }
 
     val selectedHabitStats = uiState.habitStats.firstOrNull {
         it.habit.id == selectedHabitIdForCalendar
+    }
+    val subtaskTargetStats = uiState.habitStats.firstOrNull {
+        it.habit.id == subtaskTargetId
     }
 
     Scaffold(
@@ -140,7 +146,13 @@ fun StatsScreen(
                     HabitHeatmapCard(
                         stats = stats,
                         today = uiState.today,
-                        onToggleToday = { viewModel.toggleHabitToday(stats.habit.id) },
+                        onToggleToday = {
+                            if (stats.habit.type == HabitType.MULTITASK) {
+                                subtaskTargetId = stats.habit.id
+                            } else {
+                                viewModel.toggleHabitToday(stats.habit.id)
+                            }
+                        },
                         onHeatmapClick = { selectedHabitIdForCalendar = stats.habit.id }
                     )
                 }
@@ -160,7 +172,25 @@ fun StatsScreen(
             valuesByDate = selectedHabitStats.valuesByDate,
             onSetDateValue = { date, value ->
                 viewModel.setHabitValueOnDate(selectedHabitStats.habit.id, date, value)
+            },
+            subtaskMasksByDate = selectedHabitStats.subtaskMasksByDate,
+            slipDates = selectedHabitStats.slipDates,
+            onToggleSubtask = { date, index ->
+                viewModel.toggleHabitSubtask(selectedHabitStats.habit.id, date, index)
             }
+        )
+    }
+
+    if (subtaskTargetStats != null) {
+        HabitSubtaskDialog(
+            habitName = subtaskTargetStats.habit.name,
+            subtasks = subtaskTargetStats.habit.subtasks,
+            date = uiState.today,
+            completedMask = subtaskTargetStats.subtaskMasksByDate[uiState.today] ?: 0,
+            onToggleSubtask = { index ->
+                viewModel.toggleHabitSubtask(subtaskTargetStats.habit.id, uiState.today, index)
+            },
+            onDismiss = { subtaskTargetId = null }
         )
     }
 }

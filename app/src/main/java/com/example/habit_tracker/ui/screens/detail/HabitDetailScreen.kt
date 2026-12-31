@@ -1,5 +1,7 @@
 package com.example.habit_tracker.ui.screens.detail
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,6 +22,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Inventory2
@@ -48,6 +51,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -75,6 +79,9 @@ private val ReminderTimeFormatter: DateTimeFormatter =
 
 private val RecentDateFormatter: DateTimeFormatter =
     DateTimeFormatter.ofPattern("EEE, MMM d, yyyy", Locale.getDefault())
+
+private val QuitSlipCoral = Color(0xFFFE5F55)
+private val SubtaskCheckboxShape = RoundedCornerShape(7.dp)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -258,75 +265,185 @@ fun HabitDetailScreen(
                             }
                         }
 
-                        if (habit.type == HabitType.MEASURABLE) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                FilledTonalIconButton(
-                                    onClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        viewModel.adjustTodayProgress(-1.0)
-                                    },
-                                    enabled = uiState.completedValueToday > 0.0
+                        when (habit.type) {
+                            HabitType.MEASURABLE -> {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Remove,
-                                        contentDescription = "Decrease progress"
-                                    )
-                                }
-
-                                val currentText = formatValue(uiState.completedValueToday)
-                                val targetText = formatValue(habit.targetValue)
-                                val unitSuffix = if (habit.unit.isNotBlank()) " ${habit.unit}" else ""
-                                Text(
-                                    text = "$currentText / $targetText$unitSuffix",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = if (uiState.isCompletedToday) habitColor else MaterialTheme.colorScheme.onSurface
-                                )
-
-                                FilledTonalIconButton(
-                                    onClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        viewModel.adjustTodayProgress(1.0)
+                                    FilledTonalIconButton(
+                                        onClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            viewModel.adjustTodayProgress(-1.0)
+                                        },
+                                        enabled = uiState.completedValueToday > 0.0
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Remove,
+                                            contentDescription = "Decrease progress"
+                                        )
                                     }
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Add,
-                                        contentDescription = "Increase progress"
+
+                                    val currentText = formatValue(uiState.completedValueToday)
+                                    val targetText = formatValue(habit.targetValue)
+                                    val unitSuffix = if (habit.unit.isNotBlank()) " ${habit.unit}" else ""
+                                    Text(
+                                        text = "$currentText / $targetText$unitSuffix",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (uiState.isCompletedToday) habitColor else MaterialTheme.colorScheme.onSurface
                                     )
+
+                                    FilledTonalIconButton(
+                                        onClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            viewModel.adjustTodayProgress(1.0)
+                                        }
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Add,
+                                            contentDescription = "Increase progress"
+                                        )
+                                    }
                                 }
                             }
-                        } else {
-                            val buttonColors = if (uiState.isCompletedToday) {
-                                ButtonDefaults.buttonColors(
-                                    containerColor = habitColor,
-                                    contentColor = Color.White
-                                )
-                            } else {
-                                ButtonDefaults.buttonColors()
+                            HabitType.MULTITASK -> {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    habit.subtasks.forEachIndexed { index, subtask ->
+                                        val isChecked = (uiState.todaySubtaskMask and (1 shl index)) != 0
+                                        val subtaskColor = remember(subtask.colorHex) { Color(subtask.colorHex) }
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .clickable {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    viewModel.toggleSubtask(uiState.today, index)
+                                                }
+                                                .padding(horizontal = 4.dp, vertical = 6.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(24.dp)
+                                                    .clip(SubtaskCheckboxShape)
+                                                    .then(
+                                                        if (isChecked) {
+                                                            Modifier.background(subtaskColor)
+                                                        } else {
+                                                            Modifier.border(
+                                                                width = 2.dp,
+                                                                color = subtaskColor,
+                                                                shape = SubtaskCheckboxShape
+                                                            )
+                                                        }
+                                                    ),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                if (isChecked) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.Check,
+                                                        contentDescription = null,
+                                                        tint = Color.White,
+                                                        modifier = Modifier.size(16.dp)
+                                                    )
+                                                }
+                                            }
+                                            Text(
+                                                text = subtask.title,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            subtask.targetTime?.let { targetTime ->
+                                                Surface(
+                                                    shape = RoundedCornerShape(6.dp),
+                                                    color = MaterialTheme.colorScheme.surfaceVariant
+                                                ) {
+                                                    Text(
+                                                        text = targetTime.format(ReminderTimeFormatter),
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                             }
+                            HabitType.QUIT -> {
+                                val buttonColors = if (uiState.isSlippedToday) {
+                                    ButtonDefaults.buttonColors(
+                                        containerColor = QuitSlipCoral,
+                                        contentColor = Color.White
+                                    )
+                                } else {
+                                    ButtonDefaults.buttonColors(
+                                        containerColor = habitColor,
+                                        contentColor = Color.White
+                                    )
+                                }
 
-                            Button(
-                                onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    viewModel.toggleToday()
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                                colors = buttonColors
-                            ) {
-                                if (uiState.isCompletedToday) {
+                                Button(
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        viewModel.toggleToday()
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    colors = buttonColors
+                                ) {
                                     Icon(
-                                        imageVector = Icons.Rounded.Check,
+                                        imageVector = if (uiState.isSlippedToday) {
+                                            Icons.Rounded.Close
+                                        } else {
+                                            Icons.Rounded.Check
+                                        },
                                         contentDescription = null,
                                         modifier = Modifier.size(18.dp)
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
-                                    Text(text = "Completed Today")
+                                    Text(
+                                        text = if (uiState.isSlippedToday) "Slipped Today" else "Clean Today"
+                                    )
+                                }
+                            }
+                            else -> {
+                                val buttonColors = if (uiState.isCompletedToday) {
+                                    ButtonDefaults.buttonColors(
+                                        containerColor = habitColor,
+                                        contentColor = Color.White
+                                    )
                                 } else {
-                                    Text(text = "Mark Done Today")
+                                    ButtonDefaults.buttonColors()
+                                }
+
+                                Button(
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        viewModel.toggleToday()
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    colors = buttonColors
+                                ) {
+                                    if (uiState.isCompletedToday) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Check,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(text = "Completed Today")
+                                    } else {
+                                        Text(text = "Mark Done Today")
+                                    }
                                 }
                             }
                         }
@@ -406,10 +523,15 @@ fun HabitDetailScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
+                            val subtaskColors = remember(habit.subtasks) {
+                                habit.subtasks.map { Color(it.colorHex) }
+                            }
                             ContributionHeatmap(
                                 grid = heatmap,
                                 today = uiState.today,
                                 singleHabitColor = habitColor,
+                                subtaskColors = subtaskColors,
+                                isQuitHabit = habit.type == HabitType.QUIT,
                                 onClick = { showCalendarSheet = true }
                             )
                         }
@@ -520,7 +642,7 @@ fun HabitDetailScreen(
         AddEditHabitSheet(
             existingHabit = habit,
             onDismiss = { showEditSheet = false },
-            onSave = { name, desc, colorHex, days, reminder, iconName, type, targetValue, unit, weeklyTarget ->
+            onSave = { name, desc, colorHex, days, reminder, iconName, type, targetValue, unit, weeklyTarget, subtasks ->
                 viewModel.updateHabit(
                     name = name,
                     description = desc,
@@ -531,7 +653,8 @@ fun HabitDetailScreen(
                     type = type,
                     targetValue = targetValue,
                     unit = unit,
-                    weeklyTarget = weeklyTarget
+                    weeklyTarget = weeklyTarget,
+                    subtasks = subtasks
                 )
                 showEditSheet = false
             }
@@ -551,6 +674,9 @@ fun HabitDetailScreen(
                 totalCompletions = uiState.totalCompletions,
                 completedDates = uiState.completedDates,
                 notesByDate = uiState.notesByDate,
+                subtaskMasksByDate = uiState.subtaskMasksByDate,
+                slipDates = uiState.slipDates,
+                isSlippedToday = uiState.isSlippedToday,
                 heatmap = uiState.heatmap!!
             )
         }
@@ -563,7 +689,10 @@ fun HabitDetailScreen(
             notesByDate = uiState.notesByDate,
             onSaveNote = { date, note -> viewModel.saveHabitNote(date, note) },
             valuesByDate = uiState.valuesByDate,
-            onSetDateValue = { date, value -> viewModel.setProgressOnDate(date, value) }
+            onSetDateValue = { date, value -> viewModel.setProgressOnDate(date, value) },
+            subtaskMasksByDate = uiState.subtaskMasksByDate,
+            slipDates = uiState.slipDates,
+            onToggleSubtask = { date, index -> viewModel.toggleSubtask(date, index) }
         )
     }
 

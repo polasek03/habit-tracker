@@ -10,6 +10,7 @@ import com.example.habit_tracker.data.repository.HabitRepository
 import com.example.habit_tracker.domain.logic.HeatmapCalculator
 import com.example.habit_tracker.domain.logic.MonthlyStatsCalculator
 import com.example.habit_tracker.domain.logic.StreakCalculator
+import com.example.habit_tracker.domain.model.HabitSubtask
 import com.example.habit_tracker.domain.model.HabitType
 import com.example.habit_tracker.domain.model.UserPreferences
 import kotlinx.coroutines.CoroutineDispatcher
@@ -56,6 +57,19 @@ class HabitDetailViewModel(
         val positiveValuesByDate = logs
             .filter { it.completedValue > 0.0 }
             .associate { it.date to it.completedValue }
+        val subtaskMasksByDate = logs
+            .filter { it.completedSubtaskMask != 0 }
+            .associate { it.date to it.completedSubtaskMask }
+        val todaySubtaskMask = subtaskMasksByDate[today] ?: 0
+        val slipDates = if (habit.type == HabitType.QUIT) {
+            logs
+                .filter { it.completedValue > 0.0 && !it.isCompleted }
+                .map { it.date }
+                .toSet()
+        } else {
+            emptySet()
+        }
+        val isSlippedToday = today in slipDates
         val completedValueToday = logs.firstOrNull { it.date == today }?.completedValue ?: 0.0
         val weeklyCompletedCount = StreakCalculator.completionsInCurrentWeek(
             completedDates = completedDates,
@@ -66,7 +80,8 @@ class HabitDetailViewModel(
             habit = habit,
             completedDates = completedDates,
             today = today,
-            weekStartDay = prefs.weekStartDay
+            weekStartDay = prefs.weekStartDay,
+            slipDates = slipDates
         )
         val completionRate30d = HeatmapCalculator.calculateCompletionRate(
             scheduledDays = habit.scheduledDays,
@@ -74,16 +89,29 @@ class HabitDetailViewModel(
             startDate = today.minusDays(29),
             endDate = today
         )
-        val heatmap = if (habit.type == HabitType.MEASURABLE) {
-            val valuesByDate = logs.associate { it.date to it.completedValue }
-            HeatmapCalculator.buildMeasurableHabitHeatmap(
-                valuesByDate = valuesByDate,
-                targetValue = habit.targetValue,
+        val heatmap = when (habit.type) {
+            HabitType.MULTITASK -> HeatmapCalculator.buildMultitaskHabitHeatmap(
+                masksByDate = subtaskMasksByDate,
+                totalSubtasks = habit.subtasks.size,
                 today = today,
                 weekStartDay = prefs.weekStartDay
             )
-        } else {
-            HeatmapCalculator.buildHabitHeatmap(
+            HabitType.QUIT -> HeatmapCalculator.buildQuitHabitHeatmap(
+                createdAt = habit.createdAt,
+                slipDates = slipDates,
+                today = today,
+                weekStartDay = prefs.weekStartDay
+            )
+            HabitType.MEASURABLE -> {
+                val valuesByDate = logs.associate { it.date to it.completedValue }
+                HeatmapCalculator.buildMeasurableHabitHeatmap(
+                    valuesByDate = valuesByDate,
+                    targetValue = habit.targetValue,
+                    today = today,
+                    weekStartDay = prefs.weekStartDay
+                )
+            }
+            else -> HeatmapCalculator.buildHabitHeatmap(
                 completedDates = completedDates,
                 today = today,
                 weekStartDay = prefs.weekStartDay
@@ -110,6 +138,10 @@ class HabitDetailViewModel(
             completedDates = completedDates,
             notesByDate = notesByDate,
             valuesByDate = positiveValuesByDate,
+            subtaskMasksByDate = subtaskMasksByDate,
+            todaySubtaskMask = todaySubtaskMask,
+            slipDates = slipDates,
+            isSlippedToday = isSlippedToday,
             heatmap = heatmap,
             monthlyBars = monthlyBars,
             recentCompletedDates = recentCompletedDates,
@@ -125,15 +157,33 @@ class HabitDetailViewModel(
         )
 
     fun toggleToday() {
+        val habit = uiState.value.habit
         viewModelScope.launch {
-            habitRepository.toggleHabitCompletion(habitId, today)
+            if (habit?.type == HabitType.QUIT) {
+                habitRepository.toggleQuitSlip(habitId, today)
+            } else {
+                habitRepository.toggleHabitCompletion(habitId, today)
+            }
         }
     }
 
     fun toggleDate(date: LocalDate) {
         if (date.isAfter(today)) return
+        val habit = uiState.value.habit
         viewModelScope.launch {
-            habitRepository.toggleHabitCompletion(habitId, date)
+            if (habit?.type == HabitType.QUIT) {
+                habitRepository.toggleQuitSlip(habitId, date)
+            } else {
+                habitRepository.toggleHabitCompletion(habitId, date)
+            }
+        }
+    }
+
+    fun toggleSubtask(date: LocalDate, subtaskIndex: Int) {
+        if (date.isAfter(today)) return
+        val habit = uiState.value.habit ?: return
+        viewModelScope.launch {
+            habitRepository.toggleHabitSubtask(habitId, date, subtaskIndex, habit.subtasks.size)
         }
     }
 
@@ -176,7 +226,8 @@ class HabitDetailViewModel(
         type: HabitType = uiState.value.habit?.type ?: HabitType.YES_NO,
         targetValue: Double = uiState.value.habit?.targetValue ?: 1.0,
         unit: String = uiState.value.habit?.unit ?: "",
-        weeklyTarget: Int? = uiState.value.habit?.weeklyTarget
+        weeklyTarget: Int? = uiState.value.habit?.weeklyTarget,
+        subtasks: List<HabitSubtask> = uiState.value.habit?.subtasks.orEmpty()
     ) {
         val trimmedName = name.trim()
         val trimmedDescription = description.trim()
@@ -193,7 +244,8 @@ class HabitDetailViewModel(
             type = type,
             targetValue = targetValue,
             unit = unit,
-            weeklyTarget = weeklyTarget
+            weeklyTarget = weeklyTarget,
+            subtasks = subtasks
         )
 
         viewModelScope.launch {

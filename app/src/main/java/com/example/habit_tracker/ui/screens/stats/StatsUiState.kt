@@ -19,6 +19,9 @@ data class HabitHeatmapStats(
     val completedDates: Set<LocalDate>,
     val notesByDate: Map<LocalDate, String> = emptyMap(),
     val valuesByDate: Map<LocalDate, Double> = emptyMap(),
+    val subtaskMasksByDate: Map<LocalDate, Int> = emptyMap(),
+    val slipDates: Set<LocalDate> = emptySet(),
+    val isSlippedToday: Boolean = false,
     val heatmap: HeatmapGrid
 )
 

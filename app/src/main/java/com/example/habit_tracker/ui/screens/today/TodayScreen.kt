@@ -353,7 +353,8 @@ fun TodayScreen(
                             onLongClick = { habitForNote = item },
                             onIncrement = { viewModel.adjustHabitProgress(item.habit, 1.0) },
                             onDecrement = { viewModel.adjustHabitProgress(item.habit, -1.0) },
-                            onSetValue = { v -> viewModel.setHabitProgress(item.habit, v) }
+                            onSetValue = { v -> viewModel.setHabitProgress(item.habit, v) },
+                            onToggleSubtask = { index -> viewModel.toggleHabitSubtask(item.habit, index) }
                         )
                     }
                 }
@@ -397,7 +398,7 @@ fun TodayScreen(
                 showAddEditSheet = false
                 editingHabit = null
             },
-            onSave = { name, description, colorHex, scheduledDays, reminderTime, iconName, type, targetValue, unit, weeklyTarget ->
+            onSave = { name, description, colorHex, scheduledDays, reminderTime, iconName, type, targetValue, unit, weeklyTarget, subtasks ->
                 viewModel.saveHabit(
                     existingHabit = editingHabit,
                     name = name,
@@ -409,7 +410,8 @@ fun TodayScreen(
                     type = type,
                     targetValue = targetValue,
                     unit = unit,
-                    weeklyTarget = weeklyTarget
+                    weeklyTarget = weeklyTarget,
+                    subtasks = subtasks
                 )
                 showAddEditSheet = false
                 editingHabit = null

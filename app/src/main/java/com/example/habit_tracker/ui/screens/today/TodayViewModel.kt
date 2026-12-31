@@ -10,6 +10,7 @@ import com.example.habit_tracker.data.repository.HabitRepository
 import com.example.habit_tracker.domain.logic.ScheduleUtils
 import com.example.habit_tracker.domain.logic.StreakCalculator
 import com.example.habit_tracker.domain.model.Habit
+import com.example.habit_tracker.domain.model.HabitSubtask
 import com.example.habit_tracker.domain.model.HabitType
 import com.example.habit_tracker.domain.model.UserPreferences
 import kotlinx.coroutines.CoroutineDispatcher
@@ -55,6 +56,16 @@ class TodayViewModel(
             val todayLog = habitLogs.firstOrNull { it.date == today }
             val completedValueToday = todayLog?.completedValue ?: 0.0
             val isCompletedToday = todayLog?.isCompleted == true
+            val completedSubtaskMask = todayLog?.completedSubtaskMask ?: 0
+            val slipDates = if (habit.type == HabitType.QUIT) {
+                habitLogs
+                    .filter { it.completedValue > 0.0 && !it.isCompleted }
+                    .map { it.date }
+                    .toSet()
+            } else {
+                emptySet()
+            }
+            val isSlippedToday = today in slipDates
             val weeklyCompletedCount = StreakCalculator.completionsInCurrentWeek(
                 completedDates = completedDates,
                 today = today,
@@ -64,7 +75,8 @@ class TodayViewModel(
                 habit = habit,
                 completedDates = completedDates,
                 today = today,
-                weekStartDay = prefs.weekStartDay
+                weekStartDay = prefs.weekStartDay,
+                slipDates = slipDates
             ).currentStreak
             TodayHabitItem(
                 habit = habit,
@@ -72,7 +84,9 @@ class TodayViewModel(
                 currentStreak = currentStreak,
                 completedValueToday = completedValueToday,
                 weeklyCompletedCount = weeklyCompletedCount,
-                todayNote = todayLog?.note.orEmpty()
+                todayNote = todayLog?.note.orEmpty(),
+                completedSubtaskMask = completedSubtaskMask,
+                isSlippedToday = isSlippedToday
             )
         }
 
@@ -96,8 +110,20 @@ class TodayViewModel(
         )
 
     fun toggleHabit(habitId: Long) {
+        val habit = (uiState.value.scheduledToday + uiState.value.notScheduledToday)
+            .firstOrNull { it.habit.id == habitId }?.habit
         viewModelScope.launch {
-            habitRepository.toggleHabitCompletion(habitId, today)
+            if (habit?.type == HabitType.QUIT) {
+                habitRepository.toggleQuitSlip(habitId, today)
+            } else {
+                habitRepository.toggleHabitCompletion(habitId, today)
+            }
+        }
+    }
+
+    fun toggleHabitSubtask(habit: Habit, subtaskIndex: Int) {
+        viewModelScope.launch {
+            habitRepository.toggleHabitSubtask(habit.id, today, subtaskIndex, habit.subtasks.size)
         }
     }
 
@@ -130,7 +156,8 @@ class TodayViewModel(
         type: HabitType = existingHabit?.type ?: HabitType.YES_NO,
         targetValue: Double = existingHabit?.targetValue ?: 1.0,
         unit: String = existingHabit?.unit ?: "",
-        weeklyTarget: Int? = existingHabit?.weeklyTarget
+        weeklyTarget: Int? = existingHabit?.weeklyTarget,
+        subtasks: List<HabitSubtask> = existingHabit?.subtasks.orEmpty()
     ) {
         val trimmedName = name.trim()
         val trimmedDescription = description.trim()
@@ -151,7 +178,8 @@ class TodayViewModel(
                     scheduledDays = scheduledDays,
                     reminderTime = reminderTime,
                     sortOrder = uiState.value.scheduledToday.size + uiState.value.notScheduledToday.size,
-                    createdAt = today
+                    createdAt = today,
+                    subtasks = subtasks
                 )
                 val newId = habitRepository.createHabit(newHabit)
                 if (reminderTime != null) {
@@ -168,7 +196,8 @@ class TodayViewModel(
                     colorHex = colorHex,
                     iconName = iconName,
                     scheduledDays = scheduledDays,
-                    reminderTime = reminderTime
+                    reminderTime = reminderTime,
+                    subtasks = subtasks
                 )
                 habitRepository.updateHabit(updated)
                 reminderScheduler.scheduleReminder(updated)

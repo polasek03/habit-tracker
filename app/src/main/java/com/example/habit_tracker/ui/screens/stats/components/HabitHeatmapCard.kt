@@ -7,14 +7,18 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -37,7 +41,12 @@ import com.example.habit_tracker.ui.theme.HabitIcons
 import com.example.habit_tracker.ui.theme.HabitSurfaceCard
 import com.example.habit_tracker.ui.theme.HabitTheme
 import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 
+private val QuitSlipCoral = Color(0xFFFE5F55)
+private val ShortTimeFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun HabitHeatmapCard(
     stats: HabitHeatmapStats,
@@ -51,14 +60,22 @@ fun HabitHeatmapCard(
     val completionPercent = (stats.completionRate30d * 100).toInt()
     val haptic = LocalHapticFeedback.current
 
+    val isQuit = stats.habit.type == HabitType.QUIT
+    val isMultitask = stats.habit.type == HabitType.MULTITASK
+    val subtaskColors = remember(stats.habit.subtasks) {
+        stats.habit.subtasks.map { Color(it.colorHex) }
+    }
+
     val checkBgColor by animateColorAsState(
-        targetValue = if (stats.isCompletedToday) {
-            habitColor
-        } else {
-            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+        targetValue = when {
+            isQuit && stats.isSlippedToday -> QuitSlipCoral
+            isQuit -> habitColor
+            stats.isCompletedToday -> habitColor
+            else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
         },
         label = "habitHeatmapCheckBg"
     )
+    val checkBorderColor = if (isQuit && stats.isSlippedToday) QuitSlipCoral else habitColor
 
     val compactMode = HabitTheme.appearance.compactMode
     val contentPadding = if (compactMode) 12.dp else 16.dp
@@ -145,6 +162,37 @@ fun HabitHeatmapCard(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
+
+                    if (isMultitask && stats.habit.subtasks.isNotEmpty()) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            stats.habit.subtasks.forEach { subtask ->
+                                val timeSuffix = subtask.targetTime?.let {
+                                    " ${it.format(ShortTimeFormatter)}"
+                                }.orEmpty()
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(8.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(subtask.colorHex))
+                                    )
+                                    Text(
+                                        text = "${subtask.title}$timeSuffix",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
 
                 // Square checkmark button inside a 44.dp touch target
@@ -165,25 +213,44 @@ fun HabitHeatmapCard(
                             .background(checkBgColor)
                             .border(
                                 width = 1.5.dp,
-                                color = habitColor,
+                                color = checkBorderColor,
                                 shape = RoundedCornerShape(8.dp)
                             ),
                         contentAlignment = Alignment.Center
                     ) {
-                        if (stats.habit.type == HabitType.MEASURABLE && !stats.isCompletedToday) {
-                            Icon(
-                                imageVector = Icons.Rounded.Add,
-                                contentDescription = "Add progress",
-                                modifier = Modifier.size(20.dp),
-                                tint = habitColor
-                            )
-                        } else if (stats.isCompletedToday) {
-                            Icon(
-                                imageVector = Icons.Rounded.Check,
-                                contentDescription = "Completed today",
-                                modifier = Modifier.size(20.dp),
-                                tint = Color.White
-                            )
+                        when {
+                            isQuit && stats.isSlippedToday -> {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = "Slipped today",
+                                    modifier = Modifier.size(20.dp),
+                                    tint = Color.White
+                                )
+                            }
+                            isQuit -> {
+                                Icon(
+                                    imageVector = Icons.Rounded.Check,
+                                    contentDescription = "Clean today",
+                                    modifier = Modifier.size(20.dp),
+                                    tint = Color.White
+                                )
+                            }
+                            stats.habit.type == HabitType.MEASURABLE && !stats.isCompletedToday -> {
+                                Icon(
+                                    imageVector = Icons.Rounded.Add,
+                                    contentDescription = "Add progress",
+                                    modifier = Modifier.size(20.dp),
+                                    tint = habitColor
+                                )
+                            }
+                            stats.isCompletedToday -> {
+                                Icon(
+                                    imageVector = Icons.Rounded.Check,
+                                    contentDescription = "Completed today",
+                                    modifier = Modifier.size(20.dp),
+                                    tint = Color.White
+                                )
+                            }
                         }
                     }
                 }
@@ -194,6 +261,8 @@ fun HabitHeatmapCard(
                 grid = stats.heatmap,
                 today = today,
                 singleHabitColor = habitColor,
+                subtaskColors = subtaskColors,
+                isQuitHabit = isQuit,
                 onClick = onHeatmapClick,
                 modifier = Modifier.fillMaxWidth()
             )

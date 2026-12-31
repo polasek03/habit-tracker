@@ -9,7 +9,9 @@ data class TodayHabitItem(
     val currentStreak: Int,
     val completedValueToday: Double = 0.0,
     val weeklyCompletedCount: Int = 0,
-    val todayNote: String = ""
+    val todayNote: String = "",
+    val completedSubtaskMask: Int = 0,
+    val isSlippedToday: Boolean = false
 )
 
 data class TodayUiState(
