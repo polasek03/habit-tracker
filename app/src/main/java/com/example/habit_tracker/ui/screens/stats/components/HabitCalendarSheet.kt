@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.sp
 import com.example.habit_tracker.domain.logic.ScheduleUtils
 import com.example.habit_tracker.domain.model.HabitType
 import com.example.habit_tracker.ui.components.CheckInNoteDialog
+import com.example.habit_tracker.ui.components.HabitSubtaskDialog
 import com.example.habit_tracker.ui.components.HabitValueDialog
 import com.example.habit_tracker.ui.screens.stats.HabitHeatmapStats
 import java.math.BigDecimal
@@ -62,6 +63,7 @@ import java.time.format.TextStyle
 import java.util.Locale
 
 private val DayCellShape = RoundedCornerShape(10.dp)
+private val QuitSlipColor = Color(0xFFFE5F55)
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -74,7 +76,10 @@ fun HabitCalendarSheet(
     notesByDate: Map<LocalDate, String> = emptyMap(),
     onSaveNote: (LocalDate, String) -> Unit = { _, _ -> },
     valuesByDate: Map<LocalDate, Double> = emptyMap(),
-    onSetDateValue: ((LocalDate, Double) -> Unit)? = null
+    onSetDateValue: ((LocalDate, Double) -> Unit)? = null,
+    subtaskMasksByDate: Map<LocalDate, Int> = emptyMap(),
+    slipDates: Set<LocalDate> = emptySet(),
+    onToggleSubtask: ((LocalDate, Int) -> Unit)? = null
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val haptic = LocalHapticFeedback.current
@@ -82,7 +87,10 @@ fun HabitCalendarSheet(
     var displayedMonth by remember(stats.habit.id) { mutableStateOf(currentMonth) }
     var noteEditingDate by remember { mutableStateOf<LocalDate?>(null) }
     var valueEditingDate by remember { mutableStateOf<LocalDate?>(null) }
+    var subtaskEditingDate by remember { mutableStateOf<LocalDate?>(null) }
     val isMeasurable = stats.habit.type == HabitType.MEASURABLE && onSetDateValue != null
+    val isMultitask = stats.habit.type == HabitType.MULTITASK && onToggleSubtask != null
+    val isQuit = stats.habit.type == HabitType.QUIT
 
     val habitColor = remember(stats.habit.colorHex) { Color(stats.habit.colorHex) }
     val monthFormatter = remember { DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault()) }
@@ -229,10 +237,22 @@ fun HabitCalendarSheet(
                             } else {
                                 val isFuture = date.isAfter(today)
                                 val isToday = date == today
+                                val isBeforeCreated = isQuit && date.isBefore(stats.habit.createdAt)
                                 val isCompleted = date in stats.completedDates
                                 val isScheduled = ScheduleUtils.isScheduledOn(stats.habit, date)
                                 val hasNote = !notesByDate[date].isNullOrBlank()
                                 val loggedValue = valuesByDate[date] ?: 0.0
+                                val subtaskMask = subtaskMasksByDate[date] ?: 0
+                                val completedSubtaskColors = if (isMultitask) {
+                                    stats.habit.subtasks.mapIndexedNotNull { index, subtask ->
+                                        if ((subtaskMask and (1 shl index)) != 0) Color(subtask.colorHex) else null
+                                    }
+                                } else {
+                                    emptyList()
+                                }
+                                val isSlip = isQuit && !isFuture && !isBeforeCreated && date in slipDates
+                                val isCleanQuitDay = isQuit && !isFuture && !isBeforeCreated && !isSlip
+                                val cellEnabled = !isFuture && !isBeforeCreated
 
                                 CalendarDayCell(
                                     dayOfMonth = date.dayOfMonth,
@@ -241,16 +261,22 @@ fun HabitCalendarSheet(
                                     isScheduled = isScheduled,
                                     isToday = isToday,
                                     isFuture = isFuture,
+                                    isDisabled = isBeforeCreated,
                                     hasNote = hasNote,
                                     isMeasurable = isMeasurable,
                                     loggedValue = loggedValue,
                                     targetValue = stats.habit.targetValue,
+                                    isMultitask = isMultitask,
+                                    completedSubtaskColors = completedSubtaskColors,
+                                    isSlip = isSlip,
+                                    isCleanQuitDay = isCleanQuitDay,
+                                    enabled = cellEnabled,
                                     onClick = {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        if (isMeasurable) {
-                                            valueEditingDate = date
-                                        } else {
-                                            onToggleDate(date)
+                                        when {
+                                            isMeasurable -> valueEditingDate = date
+                                            isMultitask -> subtaskEditingDate = date
+                                            else -> onToggleDate(date)
                                         }
                                     },
                                     onLongClick = {
@@ -274,10 +300,11 @@ fun HabitCalendarSheet(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = if (isMeasurable) {
-                        "Tap a day to log amount · Long-press for a note"
-                    } else {
-                        "Tap a day to toggle · Long-press to add a note"
+                    text = when {
+                        isMeasurable -> "Tap a day to log amount · Long-press for a note"
+                        isMultitask -> "Tap a day to check subtasks · Long-press for a note"
+                        isQuit -> "Tap a day to log/clear a slip · Long-press for a note"
+                        else -> "Tap a day to toggle · Long-press to add a note"
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -321,6 +348,19 @@ fun HabitCalendarSheet(
             )
         }
     }
+
+    subtaskEditingDate?.let { date ->
+        onToggleSubtask?.let { toggleSubtask ->
+            HabitSubtaskDialog(
+                habitName = stats.habit.name,
+                subtasks = stats.habit.subtasks,
+                date = date,
+                completedMask = subtaskMasksByDate[date] ?: 0,
+                onToggleSubtask = { index -> toggleSubtask(date, index) },
+                onDismiss = { subtaskEditingDate = null }
+            )
+        }
+    }
 }
 
 @Composable
@@ -353,15 +393,21 @@ private fun CalendarDayCell(
     isScheduled: Boolean,
     isToday: Boolean,
     isFuture: Boolean,
+    isDisabled: Boolean,
     hasNote: Boolean,
     isMeasurable: Boolean,
     loggedValue: Double,
     targetValue: Double,
+    isMultitask: Boolean,
+    completedSubtaskColors: List<Color>,
+    isSlip: Boolean,
+    isCleanQuitDay: Boolean,
+    enabled: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val baseColor = if (!isFuture && isScheduled) {
+    val baseColor = if (!isFuture && !isDisabled && isScheduled) {
         MaterialTheme.colorScheme.surfaceVariant
     } else {
         Color.Transparent
@@ -384,20 +430,39 @@ private fun CalendarDayCell(
     }
 
     val backgroundColor = when {
+        isSlip -> QuitSlipColor
+        isCleanQuitDay -> habitColor
+        isMultitask -> when (completedSubtaskColors.size) {
+            0 -> baseColor
+            1 -> completedSubtaskColors.first()
+            else -> MaterialTheme.colorScheme.surfaceVariant
+        }
         isMeasurable -> lerp(baseColor, habitColor, shadeFraction)
         isCompleted -> habitColor
         else -> baseColor
     }
 
-    val useWhiteForeground = if (isMeasurable) shadeFraction >= 0.78f else isCompleted
+    val useWhiteForeground = when {
+        isSlip || isCleanQuitDay -> true
+        isMultitask -> completedSubtaskColors.size == 1
+        isMeasurable -> shadeFraction >= 0.78f
+        else -> isCompleted
+    }
 
     val textColor = when {
         useWhiteForeground -> Color.White
-        !isFuture && isScheduled -> MaterialTheme.colorScheme.onSurface
+        !isFuture && !isDisabled && isScheduled -> MaterialTheme.colorScheme.onSurface
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
 
-    val fontWeight = if (isCompleted || isToday || (isMeasurable && loggedValue > 0.0)) {
+    val fontWeight = if (
+        isCompleted ||
+        isToday ||
+        isSlip ||
+        isCleanQuitDay ||
+        (isMeasurable && loggedValue > 0.0) ||
+        (isMultitask && completedSubtaskColors.isNotEmpty())
+    ) {
         FontWeight.Bold
     } else {
         FontWeight.Normal
@@ -416,12 +481,12 @@ private fun CalendarDayCell(
     Box(
         modifier = modifier
             .aspectRatio(1f)
-            .alpha(if (isFuture) 0.3f else 1f)
+            .alpha(if (isFuture || isDisabled) 0.3f else 1f)
             .clip(DayCellShape)
             .background(backgroundColor)
             .then(borderModifier)
             .combinedClickable(
-                enabled = !isFuture,
+                enabled = enabled,
                 onClick = onClick,
                 onLongClick = onLongClick
             ),
@@ -444,6 +509,23 @@ private fun CalendarDayCell(
                     maxLines = 1,
                     overflow = TextOverflow.Clip
                 )
+            }
+        }
+        if (isMultitask && completedSubtaskColors.size >= 2) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                completedSubtaskColors.take(4).forEach { dotColor ->
+                    Box(
+                        modifier = Modifier
+                            .size(5.dp)
+                            .clip(CircleShape)
+                            .background(dotColor)
+                    )
+                }
             }
         }
         if (hasNote) {
