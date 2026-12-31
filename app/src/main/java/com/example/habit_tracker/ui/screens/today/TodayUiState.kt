@@ -1,6 +1,7 @@
 package com.example.habit_tracker.ui.screens.today
 
 import com.example.habit_tracker.domain.model.Habit
+import com.example.habit_tracker.domain.model.QuitDayState
 import java.time.LocalDate
 
 data class TodayHabitItem(
@@ -11,7 +12,8 @@ data class TodayHabitItem(
     val weeklyCompletedCount: Int = 0,
     val todayNote: String = "",
     val completedSubtaskMask: Int = 0,
-    val isSlippedToday: Boolean = false
+    val isSlippedToday: Boolean = false,
+    val todayQuitState: QuitDayState = QuitDayState.CLEAN
 )
 
 data class TodayUiState(

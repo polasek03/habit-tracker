@@ -7,6 +7,8 @@ import com.example.habit_tracker.data.mapper.toDomain
 import com.example.habit_tracker.data.mapper.toEntity
 import com.example.habit_tracker.domain.model.Habit
 import com.example.habit_tracker.domain.model.HabitLog
+import com.example.habit_tracker.domain.model.QuitDayState
+import com.example.habit_tracker.domain.model.toQuitDayState
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.time.LocalDate
@@ -202,6 +204,55 @@ class DefaultHabitRepository(
         }
         onDataChanged()
         return slipped
+    }
+
+    override suspend fun setQuitDayState(habitId: Long, date: LocalDate, state: QuitDayState) {
+        val epochDay = date.toEpochDay()
+        val existing = habitLogDao.getLogForHabitAndDate(habitId, epochDay)
+        when (state) {
+            QuitDayState.CLEAN -> {
+                if (existing != null) {
+                    if (existing.note.isBlank()) {
+                        habitLogDao.deleteLog(habitId, epochDay)
+                    } else {
+                        habitLogDao.upsertLog(existing.copy(completedValue = 0.0, isCompleted = false))
+                    }
+                }
+            }
+            QuitDayState.RESISTED -> {
+                val log = HabitLogEntity(
+                    id = existing?.id ?: 0,
+                    habitId = habitId,
+                    dateEpochDay = epochDay,
+                    completedValue = 2.0,
+                    isCompleted = true,
+                    note = existing?.note ?: "",
+                    completedAtEpochMillis = System.currentTimeMillis()
+                )
+                habitLogDao.upsertLog(log)
+            }
+            QuitDayState.SLIPPED -> {
+                val log = HabitLogEntity(
+                    id = existing?.id ?: 0,
+                    habitId = habitId,
+                    dateEpochDay = epochDay,
+                    completedValue = 1.0,
+                    isCompleted = false,
+                    note = existing?.note ?: "",
+                    completedAtEpochMillis = System.currentTimeMillis()
+                )
+                habitLogDao.upsertLog(log)
+            }
+        }
+        onDataChanged()
+    }
+
+    override suspend fun cycleQuitDayState(habitId: Long, date: LocalDate): QuitDayState {
+        val existing = habitLogDao.getLogForHabitAndDate(habitId, date.toEpochDay())
+        val current = existing?.toDomain()?.toQuitDayState() ?: QuitDayState.CLEAN
+        val next = current.next()
+        setQuitDayState(habitId, date, next)
+        return next
     }
 
     override suspend fun saveHabitNote(habitId: Long, date: LocalDate, note: String) {

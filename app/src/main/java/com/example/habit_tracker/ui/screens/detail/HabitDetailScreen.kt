@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -39,6 +40,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -60,6 +64,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.habit_tracker.domain.model.HabitType
+import com.example.habit_tracker.domain.model.QuitDayState
 import com.example.habit_tracker.ui.components.CheckInNoteDialog
 import com.example.habit_tracker.ui.screens.detail.components.MonthlyBarChart
 import com.example.habit_tracker.ui.screens.stats.HabitHeatmapStats
@@ -80,7 +85,8 @@ private val ReminderTimeFormatter: DateTimeFormatter =
 private val RecentDateFormatter: DateTimeFormatter =
     DateTimeFormatter.ofPattern("EEE, MMM d, yyyy", Locale.getDefault())
 
-private val QuitSlipCoral = Color(0xFFFE5F55)
+private val QuitSlipRed = Color(0xFFEF4444)
+private val QuitResistedAmber = Color(0xFFF59E0B)
 private val SubtaskCheckboxShape = RoundedCornerShape(7.dp)
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -380,39 +386,47 @@ fun HabitDetailScreen(
                                 }
                             }
                             HabitType.QUIT -> {
-                                val buttonColors = if (uiState.isSlippedToday) {
-                                    ButtonDefaults.buttonColors(
-                                        containerColor = QuitSlipCoral,
-                                        contentColor = Color.White
-                                    )
-                                } else {
-                                    ButtonDefaults.buttonColors(
-                                        containerColor = habitColor,
-                                        contentColor = Color.White
-                                    )
-                                }
-
-                                Button(
-                                    onClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        viewModel.toggleToday()
-                                    },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    colors = buttonColors
+                                val options = listOf(
+                                    Triple(QuitDayState.CLEAN, "Clean", habitColor to Icons.Rounded.Check),
+                                    Triple(QuitDayState.RESISTED, "Resisted", QuitResistedAmber to Icons.Rounded.Shield),
+                                    Triple(QuitDayState.SLIPPED, "Slipped", QuitSlipRed to Icons.Rounded.Close)
+                                )
+                                SingleChoiceSegmentedButtonRow(
+                                    modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Icon(
-                                        imageVector = if (uiState.isSlippedToday) {
-                                            Icons.Rounded.Close
-                                        } else {
-                                            Icons.Rounded.Check
-                                        },
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        text = if (uiState.isSlippedToday) "Slipped Today" else "Clean Today"
-                                    )
+                                    options.forEachIndexed { index, (state, label, style) ->
+                                        val (color, icon) = style
+                                        val selected = uiState.todayQuitState == state
+                                        SegmentedButton(
+                                            selected = selected,
+                                            onClick = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                viewModel.setQuitStateToday(state)
+                                            },
+                                            shape = SegmentedButtonDefaults.itemShape(
+                                                index = index,
+                                                count = options.size
+                                            ),
+                                            colors = SegmentedButtonDefaults.colors(
+                                                activeContainerColor = color,
+                                                activeContentColor = Color.White,
+                                                activeBorderColor = color
+                                            ),
+                                            icon = {
+                                                Icon(
+                                                    imageVector = icon,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
+                                        ) {
+                                            Text(
+                                                text = label,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
                                 }
                             }
                             else -> {
@@ -677,6 +691,8 @@ fun HabitDetailScreen(
                 subtaskMasksByDate = uiState.subtaskMasksByDate,
                 slipDates = uiState.slipDates,
                 isSlippedToday = uiState.isSlippedToday,
+                resistedDates = uiState.resistedDates,
+                todayQuitState = uiState.todayQuitState,
                 heatmap = uiState.heatmap!!
             )
         }
@@ -692,6 +708,7 @@ fun HabitDetailScreen(
             onSetDateValue = { date, value -> viewModel.setProgressOnDate(date, value) },
             subtaskMasksByDate = uiState.subtaskMasksByDate,
             slipDates = uiState.slipDates,
+            resistedDates = uiState.resistedDates,
             onToggleSubtask = { date, index -> viewModel.toggleSubtask(date, index) }
         )
     }

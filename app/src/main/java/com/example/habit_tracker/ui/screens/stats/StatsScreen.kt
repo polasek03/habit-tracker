@@ -175,6 +175,7 @@ fun StatsScreen(
             },
             subtaskMasksByDate = selectedHabitStats.subtaskMasksByDate,
             slipDates = selectedHabitStats.slipDates,
+            resistedDates = selectedHabitStats.resistedDates,
             onToggleSubtask = { date, index ->
                 viewModel.toggleHabitSubtask(selectedHabitStats.habit.id, date, index)
             }

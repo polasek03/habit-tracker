@@ -286,39 +286,52 @@ class HeatmapCalculatorTest {
     }
 
     @Test
-    fun buildQuitHabitHeatmap_distinguishesPreCreationCleanAndSlipDays() {
-        val createdAt = today.minusDays(3)
+    fun buildQuitHabitHeatmap_distinguishesPreCreationCleanResistedAndSlipDays() {
+        val createdAt = today.minusDays(4)
         val beforeCreation = createdAt.minusDays(1)
-        val cleanDay = today.minusDays(2)
+        val cleanDay = today.minusDays(3)
+        val resistedDay = today.minusDays(2)
         val slipDay = today.minusDays(1)
 
         val grid = HeatmapCalculator.buildQuitHabitHeatmap(
             createdAt = createdAt,
             slipDates = setOf(slipDay),
             today = today,
-            weekStartDay = DayOfWeek.MONDAY
+            weekStartDay = DayOfWeek.MONDAY,
+            resistedDates = setOf(resistedDay)
         )
         val cellsByDate = grid.weeks.flatten().associateBy { it.date }
 
         val preCreationCell = cellsByDate.getValue(beforeCreation)
         assertEquals(0, preCreationCell.level)
         assertFalse(preCreationCell.isSlip)
+        assertFalse(preCreationCell.isResisted)
         assertFalse(preCreationCell.isFuture)
 
         val cleanCell = cellsByDate.getValue(cleanDay)
         assertEquals(4, cleanCell.level)
         assertEquals(1, cleanCell.count)
         assertFalse(cleanCell.isSlip)
+        assertFalse(cleanCell.isResisted)
         assertFalse(cleanCell.isFuture)
+
+        val resistedCell = cellsByDate.getValue(resistedDay)
+        assertEquals(4, resistedCell.level)
+        assertEquals(1, resistedCell.count)
+        assertTrue(resistedCell.isResisted)
+        assertFalse(resistedCell.isSlip)
+        assertFalse(resistedCell.isFuture)
 
         val slipCell = cellsByDate.getValue(slipDay)
         assertEquals(0, slipCell.level)
         assertEquals(0, slipCell.count)
         assertTrue(slipCell.isSlip)
+        assertFalse(slipCell.isResisted)
         assertFalse(slipCell.isFuture)
 
         val todayCell = cellsByDate.getValue(today)
         assertEquals(4, todayCell.level)
         assertFalse(todayCell.isSlip)
+        assertFalse(todayCell.isResisted)
     }
 }

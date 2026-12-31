@@ -479,6 +479,7 @@ fun HomeDashboardScreen(
                                             },
                                             completedSubtaskMask = item.todaySubtaskMask,
                                             isSlippedToday = item.isSlippedToday,
+                                            todayQuitState = item.todayQuitState,
                                             onToggleSubtask = { subtaskIndex ->
                                                 viewModel.toggleHabitSubtask(item.habit, uiState.today, subtaskIndex)
                                             }
@@ -586,6 +587,7 @@ fun HomeDashboardScreen(
             },
             subtaskMasksByDate = calendarHabit.subtaskMasksByDate,
             slipDates = calendarHabit.slipDates,
+            resistedDates = calendarHabit.resistedDates,
             onToggleSubtask = { date, subtaskIndex ->
                 viewModel.toggleHabitSubtask(calendarHabit.habit, date, subtaskIndex)
             }
@@ -684,6 +686,8 @@ private fun HomeHabitItem.toHabitHeatmapStats(): HabitHeatmapStats = HabitHeatma
     subtaskMasksByDate = subtaskMasksByDate,
     slipDates = slipDates,
     isSlippedToday = isSlippedToday,
+    resistedDates = resistedDates,
+    todayQuitState = todayQuitState,
     heatmap = heatmap
 )
 
@@ -693,5 +697,6 @@ private fun HomeHabitItem.toTodayHabitItem(): TodayHabitItem = TodayHabitItem(
     currentStreak = currentStreak,
     completedValueToday = completedValueToday,
     weeklyCompletedCount = weeklyCompletedCount,
-    todayNote = todayNote
+    todayNote = todayNote,
+    todayQuitState = todayQuitState
 )

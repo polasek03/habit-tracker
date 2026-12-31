@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -49,7 +50,8 @@ private val DateRangeFormatter: DateTimeFormatter =
 
 private val DayColumnWidth = 34.dp
 private val DayColumnSpacing = 6.dp
-private val QuitSlipCoral = Color(0xFFFE5F55)
+private val QuitSlipRed = Color(0xFFEF4444)
+private val QuitResistedAmber = Color(0xFFF59E0B)
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -239,6 +241,7 @@ fun FiveDayMatrixCard(
                                 }
                                 val isBeforeCreation = date.isBefore(habit.createdAt)
                                 val isSlip = date in item.slipDates
+                                val isResisted = date in item.resistedDates
 
                                 DayMatrixTile(
                                     habitType = habit.type,
@@ -250,6 +253,7 @@ fun FiveDayMatrixCard(
                                     subtaskColors = subtaskColors,
                                     isBeforeCreation = isBeforeCreation,
                                     isSlip = isSlip,
+                                    isResisted = isResisted,
                                     hasNote = hasNote,
                                     onClick = {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -281,6 +285,7 @@ private fun DayMatrixTile(
     subtaskColors: List<Color>,
     isBeforeCreation: Boolean,
     isSlip: Boolean,
+    isResisted: Boolean,
     hasNote: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit
@@ -323,7 +328,8 @@ private fun DayMatrixTile(
         }
         HabitType.QUIT -> when {
             isBeforeCreation -> baseTint
-            isSlip -> QuitSlipCoral
+            isSlip -> QuitSlipRed
+            isResisted -> QuitResistedAmber
             else -> habitColor
         }
     }
@@ -413,12 +419,26 @@ private fun DayMatrixTile(
 
                 HabitType.QUIT -> {
                     if (!isBeforeCreation) {
-                        Icon(
-                            imageVector = if (isSlip) Icons.Rounded.Close else Icons.Rounded.Check,
-                            contentDescription = if (isSlip) "Slipped" else "Clean",
-                            tint = Color.White,
-                            modifier = Modifier.size(16.dp)
-                        )
+                        when {
+                            isSlip -> Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Slipped",
+                                tint = Color.White,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            isResisted -> Icon(
+                                imageVector = Icons.Rounded.Shield,
+                                contentDescription = "Resisted",
+                                tint = Color.White,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            else -> Icon(
+                                imageVector = Icons.Rounded.Check,
+                                contentDescription = "Clean",
+                                tint = Color.White,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
                     }
                 }
             }

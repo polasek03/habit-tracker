@@ -217,7 +217,14 @@ fun ContributionHeatmap(
                             )
                         } else if (isQuitHabit && cell.isSlip) {
                             drawRoundRect(
-                                color = Color(0xFFFE5F55),
+                                color = Color(0xFFEF4444),
+                                topLeft = topLeft,
+                                size = cellSize,
+                                cornerRadius = cornerRadius
+                            )
+                        } else if (isQuitHabit && cell.isResisted) {
+                            drawRoundRect(
+                                color = Color(0xFFF59E0B),
                                 topLeft = topLeft,
                                 size = cellSize,
                                 cornerRadius = cornerRadius

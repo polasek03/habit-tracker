@@ -9,7 +9,9 @@ import com.example.habit_tracker.domain.logic.HeatmapCalculator
 import com.example.habit_tracker.domain.logic.ScheduleUtils
 import com.example.habit_tracker.domain.logic.StreakCalculator
 import com.example.habit_tracker.domain.model.HabitType
+import com.example.habit_tracker.domain.model.QuitDayState
 import com.example.habit_tracker.domain.model.UserPreferences
+import com.example.habit_tracker.domain.model.toQuitDayState
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -65,7 +67,15 @@ class StatsViewModel(
                 .associate { it.date to it.completedSubtaskMask }
             val slipDates = if (habit.type == HabitType.QUIT) {
                 habitLogs
-                    .filter { it.completedValue > 0.0 && !it.isCompleted }
+                    .filter { it.toQuitDayState() == QuitDayState.SLIPPED }
+                    .map { it.date }
+                    .toSet()
+            } else {
+                emptySet()
+            }
+            val resistedDates = if (habit.type == HabitType.QUIT) {
+                habitLogs
+                    .filter { it.toQuitDayState() == QuitDayState.RESISTED }
                     .map { it.date }
                     .toSet()
             } else {
@@ -73,6 +83,11 @@ class StatsViewModel(
             }
             val isSlippedToday = today in slipDates
             val todayLog = habitLogs.firstOrNull { it.date == today }
+            val todayQuitState = if (habit.type == HabitType.QUIT) {
+                todayLog?.toQuitDayState() ?: QuitDayState.CLEAN
+            } else {
+                QuitDayState.CLEAN
+            }
             val completedValueToday = todayLog?.completedValue ?: 0.0
             val weeklyCompletedCount = StreakCalculator.completionsInCurrentWeek(
                 completedDates = completedDates,
@@ -102,6 +117,7 @@ class StatsViewModel(
                 HabitType.QUIT -> HeatmapCalculator.buildQuitHabitHeatmap(
                     createdAt = habit.createdAt,
                     slipDates = slipDates,
+                    resistedDates = resistedDates,
                     today = today,
                     weekStartDay = prefs.weekStartDay
                 )
@@ -135,6 +151,8 @@ class StatsViewModel(
                 subtaskMasksByDate = subtaskMasksByDate,
                 slipDates = slipDates,
                 isSlippedToday = isSlippedToday,
+                resistedDates = resistedDates,
+                todayQuitState = todayQuitState,
                 heatmap = heatmap
             )
         }
@@ -172,7 +190,7 @@ class StatsViewModel(
         viewModelScope.launch {
             when (habit?.type) {
                 HabitType.MEASURABLE -> habitRepository.adjustHabitProgress(habitId, today, 1.0, habit.targetValue)
-                HabitType.QUIT -> habitRepository.toggleQuitSlip(habitId, today)
+                HabitType.QUIT -> habitRepository.cycleQuitDayState(habitId, today)
                 else -> habitRepository.toggleHabitCompletion(habitId, today)
             }
         }
@@ -183,7 +201,7 @@ class StatsViewModel(
         val habit = uiState.value.habitStats.firstOrNull { it.habit.id == habitId }?.habit
         viewModelScope.launch {
             if (habit?.type == HabitType.QUIT) {
-                habitRepository.toggleQuitSlip(habitId, date)
+                habitRepository.cycleQuitDayState(habitId, date)
             } else {
                 habitRepository.toggleHabitCompletion(habitId, date)
             }

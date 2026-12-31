@@ -20,6 +20,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.LocalFireDepartment
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -36,6 +37,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.habit_tracker.domain.model.HabitType
+import com.example.habit_tracker.domain.model.QuitDayState
 import com.example.habit_tracker.ui.screens.stats.HabitHeatmapStats
 import com.example.habit_tracker.ui.theme.HabitIcons
 import com.example.habit_tracker.ui.theme.HabitSurfaceCard
@@ -43,7 +45,8 @@ import com.example.habit_tracker.ui.theme.HabitTheme
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
-private val QuitSlipCoral = Color(0xFFFE5F55)
+private val QuitSlipRed = Color(0xFFEF4444)
+private val QuitResistedAmber = Color(0xFFF59E0B)
 private val ShortTimeFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -68,14 +71,25 @@ fun HabitHeatmapCard(
 
     val checkBgColor by animateColorAsState(
         targetValue = when {
-            isQuit && stats.isSlippedToday -> QuitSlipCoral
-            isQuit -> habitColor
+            isQuit -> when (stats.todayQuitState) {
+                QuitDayState.SLIPPED -> QuitSlipRed
+                QuitDayState.RESISTED -> QuitResistedAmber
+                QuitDayState.CLEAN -> habitColor
+            }
             stats.isCompletedToday -> habitColor
             else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
         },
         label = "habitHeatmapCheckBg"
     )
-    val checkBorderColor = if (isQuit && stats.isSlippedToday) QuitSlipCoral else habitColor
+    val checkBorderColor = if (isQuit) {
+        when (stats.todayQuitState) {
+            QuitDayState.SLIPPED -> QuitSlipRed
+            QuitDayState.RESISTED -> QuitResistedAmber
+            QuitDayState.CLEAN -> habitColor
+        }
+    } else {
+        habitColor
+    }
 
     val compactMode = HabitTheme.appearance.compactMode
     val contentPadding = if (compactMode) 12.dp else 16.dp
@@ -163,6 +177,17 @@ fun HabitHeatmapCard(
                         )
                     }
 
+                    if (isQuit) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            QuitLegendDot(color = habitColor, label = "Clean")
+                            QuitLegendDot(color = QuitResistedAmber, label = "Resisted")
+                            QuitLegendDot(color = QuitSlipRed, label = "Slipped")
+                        }
+                    }
+
                     if (isMultitask && stats.habit.subtasks.isNotEmpty()) {
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -247,11 +272,19 @@ fun HabitHeatmapCard(
                         contentAlignment = Alignment.Center
                     ) {
                         when {
-                            isQuit && stats.isSlippedToday -> {
+                            isQuit && stats.todayQuitState == QuitDayState.SLIPPED -> {
                                 Icon(
                                     imageVector = Icons.Rounded.Close,
                                     contentDescription = "Slipped today",
                                     modifier = Modifier.size(20.dp),
+                                    tint = Color.White
+                                )
+                            }
+                            isQuit && stats.todayQuitState == QuitDayState.RESISTED -> {
+                                Icon(
+                                    imageVector = Icons.Rounded.Shield,
+                                    contentDescription = "Resisted today",
+                                    modifier = Modifier.size(18.dp),
                                     tint = Color.White
                                 )
                             }
@@ -295,6 +328,27 @@ fun HabitHeatmapCard(
                 modifier = Modifier.fillMaxWidth()
             )
         }
+    }
+}
+
+@Composable
+private fun QuitLegendDot(color: Color, label: String) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(7.dp)
+                .clip(CircleShape)
+                .background(color)
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1
+        )
     }
 }
 

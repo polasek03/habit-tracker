@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import com.example.habit_tracker.domain.logic.HeatmapGrid
 import com.example.habit_tracker.domain.logic.MonthlyCompletionBar
 import com.example.habit_tracker.domain.model.Habit
+import com.example.habit_tracker.domain.model.QuitDayState
 import java.time.DayOfWeek
 import java.time.LocalDate
 
@@ -26,6 +27,8 @@ data class HabitDetailUiState(
     val todaySubtaskMask: Int = 0,
     val slipDates: Set<LocalDate> = emptySet(),
     val isSlippedToday: Boolean = false,
+    val resistedDates: Set<LocalDate> = emptySet(),
+    val todayQuitState: QuitDayState = QuitDayState.CLEAN,
     val heatmap: HeatmapGrid? = null,
     val monthlyBars: List<MonthlyCompletionBar> = emptyList(),
     val recentCompletedDates: List<LocalDate> = emptyList(),

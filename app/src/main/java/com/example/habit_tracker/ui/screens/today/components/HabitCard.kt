@@ -43,6 +43,7 @@ import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -74,6 +75,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.habit_tracker.domain.model.HabitType
+import com.example.habit_tracker.domain.model.QuitDayState
 import com.example.habit_tracker.ui.screens.today.TodayHabitItem
 import com.example.habit_tracker.ui.theme.HabitIcons
 import com.example.habit_tracker.ui.theme.HabitSurfaceCard
@@ -86,7 +88,8 @@ import java.util.Locale
 
 private val ReminderTimeFormatter: DateTimeFormatter =
     DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
-private val QuitSlipCoral = Color(0xFFFE5F55)
+private val QuitSlipRed = Color(0xFFEF4444)
+private val QuitResistedAmber = Color(0xFFF59E0B)
 
 private val ALL_DAYS: Set<DayOfWeek> = DayOfWeek.entries.toSet()
 private val WEEKDAYS: Set<DayOfWeek> = setOf(
@@ -136,6 +139,7 @@ fun HabitCard(
     onSetValue: (Double) -> Unit = {},
     completedSubtaskMask: Int = 0,
     isSlippedToday: Boolean = false,
+    todayQuitState: QuitDayState = QuitDayState.CLEAN,
     onToggleSubtask: (Int) -> Unit = {}
 ) {
     val habitColor = Color(item.habit.colorHex)
@@ -520,8 +524,28 @@ fun HabitCard(
                     } else if (showCheckButton && isMultitask) {
                         Spacer(modifier = Modifier.width(4.dp))
                     } else if (showCheckButton && isQuit) {
+                        val effectiveQuitState = if (todayQuitState == QuitDayState.CLEAN && isSlippedToday) {
+                            QuitDayState.SLIPPED
+                        } else {
+                            todayQuitState
+                        }
+                        val targetPillColor = when (effectiveQuitState) {
+                            QuitDayState.SLIPPED -> QuitSlipRed
+                            QuitDayState.RESISTED -> QuitResistedAmber
+                            QuitDayState.CLEAN -> habitColor
+                        }
+                        val pillIcon = when (effectiveQuitState) {
+                            QuitDayState.SLIPPED -> Icons.Rounded.Close
+                            QuitDayState.RESISTED -> Icons.Rounded.Shield
+                            QuitDayState.CLEAN -> Icons.Rounded.Check
+                        }
+                        val pillLabel = when (effectiveQuitState) {
+                            QuitDayState.SLIPPED -> "Slipped"
+                            QuitDayState.RESISTED -> "Resisted"
+                            QuitDayState.CLEAN -> "Clean"
+                        }
                         val pillColor by animateColorAsState(
-                            targetValue = if (isSlippedToday) QuitSlipCoral else habitColor,
+                            targetValue = targetPillColor,
                             label = "quitStatusPillColor"
                         )
                         Surface(
@@ -542,13 +566,13 @@ fun HabitCard(
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 Icon(
-                                    imageVector = if (isSlippedToday) Icons.Rounded.Close else Icons.Rounded.Check,
-                                    contentDescription = if (isSlippedToday) "Slipped" else "Clean",
+                                    imageVector = pillIcon,
+                                    contentDescription = pillLabel,
                                     tint = Color.White,
                                     modifier = Modifier.size(14.dp)
                                 )
                                 Text(
-                                    text = if (isSlippedToday) "Slipped" else "Clean",
+                                    text = pillLabel,
                                     style = MaterialTheme.typography.labelSmall.copy(
                                         fontWeight = FontWeight.SemiBold
                                     ),

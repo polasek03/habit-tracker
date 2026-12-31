@@ -14,7 +14,8 @@ data class HeatmapCell(
     val level: Int, // 0..4
     val isFuture: Boolean,
     val subtaskMask: Int = 0,
-    val isSlip: Boolean = false
+    val isSlip: Boolean = false,
+    val isResisted: Boolean = false
 )
 
 @Immutable
@@ -239,7 +240,8 @@ object HeatmapCalculator {
         slipDates: Set<LocalDate>,
         today: LocalDate = LocalDate.now(),
         weekStartDay: DayOfWeek = DayOfWeek.MONDAY,
-        weeksCount: Int = 52
+        weeksCount: Int = 52,
+        resistedDates: Set<LocalDate> = emptySet()
     ): HeatmapGrid {
         val safeWeeksCount = weeksCount.coerceAtLeast(1)
         val lastWeekStart = today.with(TemporalAdjusters.previousOrSame(weekStartDay))
@@ -263,7 +265,8 @@ object HeatmapCalculator {
                         count = 0,
                         level = 0,
                         isFuture = false,
-                        isSlip = false
+                        isSlip = false,
+                        isResisted = false
                     )
                 } else if (date in slipDates) {
                     HeatmapCell(
@@ -271,7 +274,17 @@ object HeatmapCalculator {
                         count = 0,
                         level = 0,
                         isFuture = false,
-                        isSlip = true
+                        isSlip = true,
+                        isResisted = false
+                    )
+                } else if (date in resistedDates) {
+                    HeatmapCell(
+                        date = date,
+                        count = 1,
+                        level = 4,
+                        isFuture = false,
+                        isSlip = false,
+                        isResisted = true
                     )
                 } else {
                     HeatmapCell(
@@ -279,7 +292,8 @@ object HeatmapCalculator {
                         count = 1,
                         level = 4,
                         isFuture = false,
-                        isSlip = false
+                        isSlip = false,
+                        isResisted = false
                     )
                 }
             }

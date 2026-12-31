@@ -5,6 +5,7 @@ import com.example.habit_tracker.domain.logic.HeatmapGrid
 import com.example.habit_tracker.domain.model.DashboardViewMode
 import com.example.habit_tracker.domain.model.Habit
 import com.example.habit_tracker.domain.model.HabitSortMode
+import com.example.habit_tracker.domain.model.QuitDayState
 import java.time.DayOfWeek
 import java.time.LocalDate
 
@@ -27,7 +28,9 @@ data class HomeHabitItem(
     val subtaskMasksByDate: Map<LocalDate, Int> = emptyMap(),
     val todaySubtaskMask: Int = 0,
     val slipDates: Set<LocalDate> = emptySet(),
-    val isSlippedToday: Boolean = false
+    val isSlippedToday: Boolean = false,
+    val resistedDates: Set<LocalDate> = emptySet(),
+    val todayQuitState: QuitDayState = QuitDayState.CLEAN
 )
 
 @Immutable

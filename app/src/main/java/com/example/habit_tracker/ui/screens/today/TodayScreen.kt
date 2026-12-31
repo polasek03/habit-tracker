@@ -354,6 +354,9 @@ fun TodayScreen(
                             onIncrement = { viewModel.adjustHabitProgress(item.habit, 1.0) },
                             onDecrement = { viewModel.adjustHabitProgress(item.habit, -1.0) },
                             onSetValue = { v -> viewModel.setHabitProgress(item.habit, v) },
+                            completedSubtaskMask = item.completedSubtaskMask,
+                            isSlippedToday = item.isSlippedToday,
+                            todayQuitState = item.todayQuitState,
                             onToggleSubtask = { index -> viewModel.toggleHabitSubtask(item.habit, index) }
                         )
                     }

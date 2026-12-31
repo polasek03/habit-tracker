@@ -63,7 +63,8 @@ import java.time.format.TextStyle
 import java.util.Locale
 
 private val DayCellShape = RoundedCornerShape(10.dp)
-private val QuitSlipColor = Color(0xFFFE5F55)
+private val QuitSlipColor = Color(0xFFEF4444)
+private val QuitResistedColor = Color(0xFFF59E0B)
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -79,6 +80,7 @@ fun HabitCalendarSheet(
     onSetDateValue: ((LocalDate, Double) -> Unit)? = null,
     subtaskMasksByDate: Map<LocalDate, Int> = emptyMap(),
     slipDates: Set<LocalDate> = emptySet(),
+    resistedDates: Set<LocalDate> = emptySet(),
     onToggleSubtask: ((LocalDate, Int) -> Unit)? = null
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -249,7 +251,8 @@ fun HabitCalendarSheet(
                                     emptyList()
                                 }
                                 val isSlip = isQuit && !isFuture && !isBeforeCreated && date in slipDates
-                                val isCleanQuitDay = isQuit && !isFuture && !isBeforeCreated && !isSlip
+                                val isResisted = isQuit && !isFuture && !isBeforeCreated && !isSlip && date in resistedDates
+                                val isCleanQuitDay = isQuit && !isFuture && !isBeforeCreated && !isSlip && !isResisted
                                 val cellEnabled = !isFuture && !isBeforeCreated
 
                                 CalendarDayCell(
@@ -268,6 +271,7 @@ fun HabitCalendarSheet(
                                     subtaskMask = subtaskMask,
                                     subtaskColors = subtaskColors,
                                     isSlip = isSlip,
+                                    isResisted = isResisted,
                                     isCleanQuitDay = isCleanQuitDay,
                                     enabled = cellEnabled,
                                     onClick = {
@@ -302,7 +306,7 @@ fun HabitCalendarSheet(
                     text = when {
                         isMeasurable -> "Tap a day to log amount · Long-press for a note"
                         isMultitask -> "Tap a day to check subtasks · Long-press for a note"
-                        isQuit -> "Tap a day to log/clear a slip · Long-press for a note"
+                        isQuit -> "Tap a day: Clean → Resisted → Slipped · Long-press for a note"
                         else -> "Tap a day to toggle · Long-press to add a note"
                     },
                     style = MaterialTheme.typography.bodySmall,
@@ -401,6 +405,7 @@ private fun CalendarDayCell(
     subtaskMask: Int,
     subtaskColors: List<Color>,
     isSlip: Boolean,
+    isResisted: Boolean,
     isCleanQuitDay: Boolean,
     enabled: Boolean,
     onClick: () -> Unit,
@@ -443,6 +448,7 @@ private fun CalendarDayCell(
 
     val backgroundColor = when {
         isSlip -> QuitSlipColor
+        isResisted -> QuitResistedColor
         isCleanQuitDay -> habitColor
         isMultitask -> when {
             totalSubtasks == 0 || completedSubtaskCount == 0 -> baseColor
@@ -460,7 +466,7 @@ private fun CalendarDayCell(
     }
 
     val useWhiteForeground = when {
-        isSlip || isCleanQuitDay -> true
+        isSlip || isResisted || isCleanQuitDay -> true
         isMultitask -> when {
             totalSubtasks == 2 -> completedSubtaskCount > 0
             totalSubtasks >= 3 -> multitaskFraction >= 0.6f
@@ -480,6 +486,7 @@ private fun CalendarDayCell(
         isCompleted ||
         isToday ||
         isSlip ||
+        isResisted ||
         isCleanQuitDay ||
         (isMeasurable && loggedValue > 0.0) ||
         (isMultitask && completedSubtaskCount > 0)

@@ -1,5 +1,8 @@
 package com.example.habit_tracker.domain.logic
 
+import com.example.habit_tracker.domain.model.HabitLog
+import com.example.habit_tracker.domain.model.QuitDayState
+import com.example.habit_tracker.domain.model.toQuitDayState
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.time.DayOfWeek
@@ -327,5 +330,39 @@ class StreakCalculatorTest {
         )
 
         assertEquals(StreakStats(currentStreak = 0, longestStreak = 0), stats)
+    }
+
+    @Test
+    fun `calculateQuitStreaks resisted days not in slipDates preserve clean streak`() {
+        val createdAt = LocalDate.of(2026, 12, 18)
+        val today = LocalDate.of(2026, 12, 24) // 7 days inclusive: 18..24
+        val resistedLogs = listOf(
+            HabitLog(
+                id = 1L,
+                habitId = 1L,
+                date = LocalDate.of(2026, 12, 20),
+                completedValue = 2.0,
+                isCompleted = true
+            ),
+            HabitLog(
+                id = 2L,
+                habitId = 1L,
+                date = LocalDate.of(2026, 12, 23),
+                completedValue = 2.0,
+                isCompleted = true
+            )
+        )
+        val slipDates = resistedLogs
+            .filter { it.toQuitDayState() == QuitDayState.SLIPPED }
+            .map { it.date }
+            .toSet()
+
+        val stats = StreakCalculator.calculateQuitStreaks(
+            createdAt = createdAt,
+            slipDates = slipDates,
+            today = today
+        )
+
+        assertEquals(StreakStats(currentStreak = 7, longestStreak = 7), stats)
     }
 }

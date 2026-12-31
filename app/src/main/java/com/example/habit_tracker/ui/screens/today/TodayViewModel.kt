@@ -12,7 +12,9 @@ import com.example.habit_tracker.domain.logic.StreakCalculator
 import com.example.habit_tracker.domain.model.Habit
 import com.example.habit_tracker.domain.model.HabitSubtask
 import com.example.habit_tracker.domain.model.HabitType
+import com.example.habit_tracker.domain.model.QuitDayState
 import com.example.habit_tracker.domain.model.UserPreferences
+import com.example.habit_tracker.domain.model.toQuitDayState
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -59,13 +61,18 @@ class TodayViewModel(
             val completedSubtaskMask = todayLog?.completedSubtaskMask ?: 0
             val slipDates = if (habit.type == HabitType.QUIT) {
                 habitLogs
-                    .filter { it.completedValue > 0.0 && !it.isCompleted }
+                    .filter { it.toQuitDayState() == QuitDayState.SLIPPED }
                     .map { it.date }
                     .toSet()
             } else {
                 emptySet()
             }
             val isSlippedToday = today in slipDates
+            val todayQuitState = if (habit.type == HabitType.QUIT) {
+                todayLog?.toQuitDayState() ?: QuitDayState.CLEAN
+            } else {
+                QuitDayState.CLEAN
+            }
             val weeklyCompletedCount = StreakCalculator.completionsInCurrentWeek(
                 completedDates = completedDates,
                 today = today,
@@ -86,7 +93,8 @@ class TodayViewModel(
                 weeklyCompletedCount = weeklyCompletedCount,
                 todayNote = todayLog?.note.orEmpty(),
                 completedSubtaskMask = completedSubtaskMask,
-                isSlippedToday = isSlippedToday
+                isSlippedToday = isSlippedToday,
+                todayQuitState = todayQuitState
             )
         }
 
@@ -114,7 +122,7 @@ class TodayViewModel(
             .firstOrNull { it.habit.id == habitId }?.habit
         viewModelScope.launch {
             if (habit?.type == HabitType.QUIT) {
-                habitRepository.toggleQuitSlip(habitId, today)
+                habitRepository.cycleQuitDayState(habitId, today)
             } else {
                 habitRepository.toggleHabitCompletion(habitId, today)
             }
