@@ -12,11 +12,13 @@ data class HabitEntity(
     val type: String,
     val targetValue: Double,
     val unit: String,
+    val weeklyTarget: Int? = null,
     val colorHex: Long,
     val iconName: String,
     val scheduledDaysMask: Int,
     val reminderMinutesOfDay: Int?,
     val isArchived: Boolean,
     val sortOrder: Int,
-    val createdAtEpochDay: Long
+    val createdAtEpochDay: Long,
+    val subtasksJson: String = ""
 )

@@ -14,9 +14,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ElevatedCard
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -33,28 +35,46 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.habit_tracker.domain.model.HabitType
+import com.example.habit_tracker.ui.components.HabitSubtaskDialog
 import com.example.habit_tracker.ui.screens.stats.components.ContributionHeatmap
 import com.example.habit_tracker.ui.screens.stats.components.HabitCalendarSheet
 import com.example.habit_tracker.ui.screens.stats.components.HabitHeatmapCard
+import com.example.habit_tracker.ui.theme.HabitSurfaceCard
 import com.example.habit_tracker.ui.theme.HabitTheme
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StatsScreen(
     viewModel: StatsViewModel,
+    onBack: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var selectedHabitIdForCalendar by remember { mutableStateOf<Long?>(null) }
+    var subtaskTargetId by remember { mutableStateOf<Long?>(null) }
 
     val selectedHabitStats = uiState.habitStats.firstOrNull {
         it.habit.id == selectedHabitIdForCalendar
+    }
+    val subtaskTargetStats = uiState.habitStats.firstOrNull {
+        it.habit.id == subtaskTargetId
     }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
         topBar = {
             TopAppBar(
+                navigationIcon = {
+                    if (onBack != null) {
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = "Back"
+                            )
+                        }
+                    }
+                },
                 title = { Text(text = "Stats") }
             )
         }
@@ -67,12 +87,8 @@ fun StatsScreen(
                     .padding(16.dp),
                 contentAlignment = Alignment.Center
             ) {
-                ElevatedCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.elevatedCardColors(
-                        containerColor = MaterialTheme.colorScheme.surface
-                    )
+                HabitSurfaceCard(
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
                         modifier = Modifier
@@ -130,7 +146,13 @@ fun StatsScreen(
                     HabitHeatmapCard(
                         stats = stats,
                         today = uiState.today,
-                        onToggleToday = { viewModel.toggleHabitToday(stats.habit.id) },
+                        onToggleToday = {
+                            if (stats.habit.type == HabitType.MULTITASK) {
+                                subtaskTargetId = stats.habit.id
+                            } else {
+                                viewModel.toggleHabitToday(stats.habit.id)
+                            }
+                        },
                         onHeatmapClick = { selectedHabitIdForCalendar = stats.habit.id }
                     )
                 }
@@ -144,7 +166,32 @@ fun StatsScreen(
             today = uiState.today,
             weekStartDay = uiState.weekStartDay,
             onToggleDate = { date -> viewModel.toggleHabitOnDate(selectedHabitStats.habit.id, date) },
-            onDismiss = { selectedHabitIdForCalendar = null }
+            onDismiss = { selectedHabitIdForCalendar = null },
+            notesByDate = selectedHabitStats.notesByDate,
+            onSaveNote = { date, note -> viewModel.saveHabitNote(selectedHabitStats.habit.id, date, note) },
+            valuesByDate = selectedHabitStats.valuesByDate,
+            onSetDateValue = { date, value ->
+                viewModel.setHabitValueOnDate(selectedHabitStats.habit.id, date, value)
+            },
+            subtaskMasksByDate = selectedHabitStats.subtaskMasksByDate,
+            slipDates = selectedHabitStats.slipDates,
+            resistedDates = selectedHabitStats.resistedDates,
+            onToggleSubtask = { date, index ->
+                viewModel.toggleHabitSubtask(selectedHabitStats.habit.id, date, index)
+            }
+        )
+    }
+
+    if (subtaskTargetStats != null) {
+        HabitSubtaskDialog(
+            habitName = subtaskTargetStats.habit.name,
+            subtasks = subtaskTargetStats.habit.subtasks,
+            date = uiState.today,
+            completedMask = subtaskTargetStats.subtaskMasksByDate[uiState.today] ?: 0,
+            onToggleSubtask = { index ->
+                viewModel.toggleHabitSubtask(subtaskTargetStats.habit.id, uiState.today, index)
+            },
+            onDismiss = { subtaskTargetId = null }
         )
     }
 }
@@ -165,12 +212,8 @@ private fun OverallContributionCard(
         heatmapColors.level4
     )
 
-    ElevatedCard(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.elevatedCardColors(
-            containerColor = MaterialTheme.colorScheme.surface
-        )
+    HabitSurfaceCard(
+        modifier = modifier.fillMaxWidth()
     ) {
         Column(
             modifier = Modifier

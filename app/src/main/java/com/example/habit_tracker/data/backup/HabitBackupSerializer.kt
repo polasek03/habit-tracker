@@ -1,5 +1,7 @@
 package com.example.habit_tracker.data.backup
 
+import com.example.habit_tracker.data.mapper.decodeSubtasks
+import com.example.habit_tracker.data.mapper.encodeSubtasks
 import com.example.habit_tracker.domain.logic.ScheduleUtils
 import com.example.habit_tracker.domain.model.Habit
 import com.example.habit_tracker.domain.model.HabitLog
@@ -39,6 +41,7 @@ object HabitBackupSerializer {
                 put("type", habit.type.name)
                 put("targetValue", habit.targetValue)
                 put("unit", habit.unit)
+                put("weeklyTarget", habit.weeklyTarget ?: JSONObject.NULL)
                 put("colorHex", habit.colorHex)
                 put("iconName", habit.iconName)
                 put("scheduledDaysMask", ScheduleUtils.daysToBitmask(habit.scheduledDays))
@@ -49,6 +52,7 @@ object HabitBackupSerializer {
                 put("isArchived", habit.isArchived)
                 put("sortOrder", habit.sortOrder)
                 put("createdAtEpochDay", habit.createdAt.toEpochDay())
+                put("subtasksJson", encodeSubtasks(habit.subtasks))
             }
             habitsArray.put(obj)
         }
@@ -60,6 +64,8 @@ object HabitBackupSerializer {
                 put("dateEpochDay", log.date.toEpochDay())
                 put("completedValue", log.completedValue)
                 put("isCompleted", log.isCompleted)
+                put("note", log.note)
+                put("completedSubtaskMask", log.completedSubtaskMask)
                 put("completedAtEpochMillis", log.completedAtEpochMillis)
             }
             logsArray.put(obj)
@@ -131,13 +137,15 @@ object HabitBackupSerializer {
                         type = type,
                         targetValue = obj.optDouble("targetValue", 1.0),
                         unit = obj.optString("unit", ""),
+                        weeklyTarget = if (obj.isNull("weeklyTarget")) null else obj.optInt("weeklyTarget").takeIf { it > 0 },
                         colorHex = obj.optLong("colorHex", 0xFF577399),
                         iconName = obj.optString("iconName", "check_circle"),
                         scheduledDays = scheduledDays,
                         reminderTime = reminderTime,
                         isArchived = obj.optBoolean("isArchived", false),
                         sortOrder = obj.optInt("sortOrder", 0),
-                        createdAt = LocalDate.ofEpochDay(createdAtEpochDay)
+                        createdAt = LocalDate.ofEpochDay(createdAtEpochDay),
+                        subtasks = decodeSubtasks(obj.optString("subtasksJson", ""))
                     )
                 )
             }
@@ -158,6 +166,8 @@ object HabitBackupSerializer {
                         date = LocalDate.ofEpochDay(obj.optLong("dateEpochDay")),
                         completedValue = obj.optDouble("completedValue", 1.0),
                         isCompleted = obj.optBoolean("isCompleted", true),
+                        note = obj.optString("note", ""),
+                        completedSubtaskMask = obj.optInt("completedSubtaskMask", 0),
                         completedAtEpochMillis = obj.optLong(
                             "completedAtEpochMillis",
                             System.currentTimeMillis()

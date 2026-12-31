@@ -1,8 +1,9 @@
 package com.example.habit_tracker.ui.screens.stats.components
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,14 +40,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.habit_tracker.ui.screens.stats.HabitHeatmapStats
+import androidx.compose.ui.unit.sp
 import com.example.habit_tracker.domain.logic.ScheduleUtils
+import com.example.habit_tracker.domain.model.HabitType
+import com.example.habit_tracker.ui.components.CheckInNoteDialog
+import com.example.habit_tracker.ui.components.HabitSubtaskDialog
+import com.example.habit_tracker.ui.components.HabitValueDialog
+import com.example.habit_tracker.ui.screens.stats.HabitHeatmapStats
+import java.math.BigDecimal
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
@@ -55,20 +63,36 @@ import java.time.format.TextStyle
 import java.util.Locale
 
 private val DayCellShape = RoundedCornerShape(10.dp)
+private val QuitSlipColor = Color(0xFFEF4444)
+private val QuitResistedColor = Color(0xFFF59E0B)
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun HabitCalendarSheet(
     stats: HabitHeatmapStats,
     today: LocalDate,
     weekStartDay: DayOfWeek,
     onToggleDate: (LocalDate) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    notesByDate: Map<LocalDate, String> = emptyMap(),
+    onSaveNote: (LocalDate, String) -> Unit = { _, _ -> },
+    valuesByDate: Map<LocalDate, Double> = emptyMap(),
+    onSetDateValue: ((LocalDate, Double) -> Unit)? = null,
+    subtaskMasksByDate: Map<LocalDate, Int> = emptyMap(),
+    slipDates: Set<LocalDate> = emptySet(),
+    resistedDates: Set<LocalDate> = emptySet(),
+    onToggleSubtask: ((LocalDate, Int) -> Unit)? = null
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val haptic = LocalHapticFeedback.current
     val currentMonth = remember(today) { YearMonth.from(today) }
     var displayedMonth by remember(stats.habit.id) { mutableStateOf(currentMonth) }
+    var noteEditingDate by remember { mutableStateOf<LocalDate?>(null) }
+    var valueEditingDate by remember { mutableStateOf<LocalDate?>(null) }
+    var subtaskEditingDate by remember { mutableStateOf<LocalDate?>(null) }
+    val isMeasurable = stats.habit.type == HabitType.MEASURABLE && onSetDateValue != null
+    val isMultitask = stats.habit.type == HabitType.MULTITASK && onToggleSubtask != null
+    val isQuit = stats.habit.type == HabitType.QUIT
 
     val habitColor = remember(stats.habit.colorHex) { Color(stats.habit.colorHex) }
     val monthFormatter = remember { DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault()) }
@@ -215,8 +239,21 @@ fun HabitCalendarSheet(
                             } else {
                                 val isFuture = date.isAfter(today)
                                 val isToday = date == today
+                                val isBeforeCreated = isQuit && date.isBefore(stats.habit.createdAt)
                                 val isCompleted = date in stats.completedDates
                                 val isScheduled = ScheduleUtils.isScheduledOn(stats.habit, date)
+                                val hasNote = !notesByDate[date].isNullOrBlank()
+                                val loggedValue = valuesByDate[date] ?: 0.0
+                                val subtaskMask = subtaskMasksByDate[date] ?: 0
+                                val subtaskColors = if (isMultitask) {
+                                    stats.habit.subtasks.map { Color(it.colorHex) }
+                                } else {
+                                    emptyList()
+                                }
+                                val isSlip = isQuit && !isFuture && !isBeforeCreated && date in slipDates
+                                val isResisted = isQuit && !isFuture && !isBeforeCreated && !isSlip && date in resistedDates
+                                val isCleanQuitDay = isQuit && !isFuture && !isBeforeCreated && !isSlip && !isResisted
+                                val cellEnabled = !isFuture && !isBeforeCreated
 
                                 CalendarDayCell(
                                     dayOfMonth = date.dayOfMonth,
@@ -225,9 +262,29 @@ fun HabitCalendarSheet(
                                     isScheduled = isScheduled,
                                     isToday = isToday,
                                     isFuture = isFuture,
+                                    isDisabled = isBeforeCreated,
+                                    hasNote = hasNote,
+                                    isMeasurable = isMeasurable,
+                                    loggedValue = loggedValue,
+                                    targetValue = stats.habit.targetValue,
+                                    isMultitask = isMultitask,
+                                    subtaskMask = subtaskMask,
+                                    subtaskColors = subtaskColors,
+                                    isSlip = isSlip,
+                                    isResisted = isResisted,
+                                    isCleanQuitDay = isCleanQuitDay,
+                                    enabled = cellEnabled,
                                     onClick = {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        onToggleDate(date)
+                                        when {
+                                            isMeasurable -> valueEditingDate = date
+                                            isMultitask -> subtaskEditingDate = date
+                                            else -> onToggleDate(date)
+                                        }
+                                    },
+                                    onLongClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        noteEditingDate = date
                                     },
                                     modifier = Modifier.weight(1f)
                                 )
@@ -246,7 +303,12 @@ fun HabitCalendarSheet(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "Tap any day to mark or unmark completion",
+                    text = when {
+                        isMeasurable -> "Tap a day to log amount · Long-press for a note"
+                        isMultitask -> "Tap a day to check subtasks · Long-press for a note"
+                        isQuit -> "Tap a day: Clean → Resisted → Slipped · Long-press for a note"
+                        else -> "Tap a day to toggle · Long-press to add a note"
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
@@ -257,6 +319,49 @@ fun HabitCalendarSheet(
                     Text(text = "Done")
                 }
             }
+        }
+    }
+
+    noteEditingDate?.let { date ->
+        CheckInNoteDialog(
+            habitName = stats.habit.name,
+            date = date,
+            initialNote = notesByDate[date].orEmpty(),
+            onDismiss = { noteEditingDate = null },
+            onSave = { note ->
+                onSaveNote(date, note)
+                noteEditingDate = null
+            }
+        )
+    }
+
+    valueEditingDate?.let { date ->
+        onSetDateValue?.let { setter ->
+            HabitValueDialog(
+                habitName = stats.habit.name,
+                unit = stats.habit.unit,
+                targetValue = stats.habit.targetValue,
+                date = date,
+                initialValue = valuesByDate[date] ?: 0.0,
+                onDismiss = { valueEditingDate = null },
+                onSave = { value ->
+                    setter(date, value)
+                    valueEditingDate = null
+                }
+            )
+        }
+    }
+
+    subtaskEditingDate?.let { date ->
+        onToggleSubtask?.let { toggleSubtask ->
+            HabitSubtaskDialog(
+                habitName = stats.habit.name,
+                subtasks = stats.habit.subtasks,
+                date = date,
+                completedMask = subtaskMasksByDate[date] ?: 0,
+                onToggleSubtask = { index -> toggleSubtask(date, index) },
+                onDismiss = { subtaskEditingDate = null }
+            )
         }
     }
 }
@@ -282,6 +387,7 @@ private fun StatChip(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun CalendarDayCell(
     dayOfMonth: Int,
@@ -290,22 +396,105 @@ private fun CalendarDayCell(
     isScheduled: Boolean,
     isToday: Boolean,
     isFuture: Boolean,
+    isDisabled: Boolean,
+    hasNote: Boolean,
+    isMeasurable: Boolean,
+    loggedValue: Double,
+    targetValue: Double,
+    isMultitask: Boolean,
+    subtaskMask: Int,
+    subtaskColors: List<Color>,
+    isSlip: Boolean,
+    isResisted: Boolean,
+    isCleanQuitDay: Boolean,
+    enabled: Boolean,
     onClick: () -> Unit,
+    onLongClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val baseColor = if (!isFuture && !isDisabled && isScheduled) {
+        MaterialTheme.colorScheme.surfaceVariant
+    } else {
+        Color.Transparent
+    }
+
+    val shadeFraction = if (isMeasurable) {
+        if (loggedValue <= 0.0) {
+            0f
+        } else {
+            val ratio = loggedValue / targetValue.coerceAtLeast(0.0001)
+            when {
+                ratio < 0.5 -> 0.30f
+                ratio < 0.75 -> 0.55f
+                ratio < 1.0 -> 0.78f
+                else -> 1.0f
+            }
+        }
+    } else {
+        if (isCompleted) 1.0f else 0f
+    }
+
+    val totalSubtasks = subtaskColors.size
+    val completedSubtaskCount = if (isMultitask && totalSubtasks > 0) {
+        subtaskColors.indices.count { bit -> (subtaskMask and (1 shl bit)) != 0 }
+    } else {
+        0
+    }
+    val multitaskFraction = if (isMultitask && totalSubtasks >= 3 && completedSubtaskCount > 0) {
+        0.25f + 0.75f * (completedSubtaskCount.toFloat() / totalSubtasks)
+    } else {
+        0f
+    }
+
     val backgroundColor = when {
+        isSlip -> QuitSlipColor
+        isResisted -> QuitResistedColor
+        isCleanQuitDay -> habitColor
+        isMultitask -> when {
+            totalSubtasks == 0 || completedSubtaskCount == 0 -> baseColor
+            totalSubtasks == 2 -> when (subtaskMask and 0b11) {
+                0b01 -> subtaskColors[0]
+                0b10 -> subtaskColors[1]
+                0b11 -> habitColor
+                else -> baseColor
+            }
+            else -> lerp(baseColor, habitColor, multitaskFraction)
+        }
+        isMeasurable -> lerp(baseColor, habitColor, shadeFraction)
         isCompleted -> habitColor
-        !isFuture && isScheduled -> MaterialTheme.colorScheme.surfaceVariant
-        else -> Color.Transparent
+        else -> baseColor
+    }
+
+    val useWhiteForeground = when {
+        isSlip || isResisted || isCleanQuitDay -> true
+        isMultitask -> when {
+            totalSubtasks == 2 -> completedSubtaskCount > 0
+            totalSubtasks >= 3 -> multitaskFraction >= 0.6f
+            else -> false
+        }
+        isMeasurable -> shadeFraction >= 0.78f
+        else -> isCompleted
     }
 
     val textColor = when {
-        isCompleted -> Color.White
-        !isFuture && isScheduled -> MaterialTheme.colorScheme.onSurface
+        useWhiteForeground -> Color.White
+        !isFuture && !isDisabled && isScheduled -> MaterialTheme.colorScheme.onSurface
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
 
-    val fontWeight = if (isCompleted || isToday) FontWeight.Bold else FontWeight.Normal
+    val fontWeight = if (
+        isCompleted ||
+        isToday ||
+        isSlip ||
+        isResisted ||
+        isCleanQuitDay ||
+        (isMeasurable && loggedValue > 0.0) ||
+        (isMultitask && completedSubtaskCount > 0)
+    ) {
+        FontWeight.Bold
+    } else {
+        FontWeight.Normal
+    }
 
     val borderModifier = if (isToday) {
         Modifier.border(
@@ -320,18 +509,53 @@ private fun CalendarDayCell(
     Box(
         modifier = modifier
             .aspectRatio(1f)
-            .alpha(if (isFuture) 0.3f else 1f)
+            .alpha(if (isFuture || isDisabled) 0.3f else 1f)
             .clip(DayCellShape)
             .background(backgroundColor)
             .then(borderModifier)
-            .clickable(enabled = !isFuture, onClick = onClick),
+            .combinedClickable(
+                enabled = enabled,
+                onClick = onClick,
+                onLongClick = onLongClick
+            ),
         contentAlignment = Alignment.Center
     ) {
-        Text(
-            text = dayOfMonth.toString(),
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = fontWeight,
-            color = textColor
-        )
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                text = dayOfMonth.toString(),
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = fontWeight,
+                color = textColor,
+                lineHeight = 14.sp
+            )
+            if (isMeasurable && loggedValue > 0.0) {
+                Text(
+                    text = formatCompactValue(loggedValue),
+                    fontSize = 9.sp,
+                    lineHeight = 10.sp,
+                    color = textColor.copy(alpha = 0.9f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Clip
+                )
+            }
+        }
+        if (hasNote) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(4.dp)
+                    .size(4.dp)
+                    .clip(CircleShape)
+                    .background(if (useWhiteForeground) Color.White else habitColor)
+            )
+        }
+    }
+}
+
+private fun formatCompactValue(value: Double): String {
+    return if (value % 1.0 == 0.0) {
+        value.toLong().toString()
+    } else {
+        BigDecimal.valueOf(value).stripTrailingZeros().toPlainString()
     }
 }

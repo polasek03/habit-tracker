@@ -2,6 +2,8 @@ package com.example.habit_tracker.data.repository
 
 import com.example.habit_tracker.domain.model.Habit
 import com.example.habit_tracker.domain.model.HabitLog
+import com.example.habit_tracker.domain.model.QuitDayState
+import com.example.habit_tracker.domain.model.toQuitDayState
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
@@ -105,6 +107,196 @@ class FakeHabitRepository : HabitRepository {
             )
             logsFlow.update { it + newLog }
             true
+        }
+    }
+
+    override suspend fun setHabitProgress(
+        habitId: Long,
+        date: LocalDate,
+        value: Double,
+        targetValue: Double
+    ) {
+        val clamped = value.coerceAtLeast(0.0)
+        val existing = logsFlow.value.find { it.habitId == habitId && it.date == date }
+        if (clamped <= 0.0 && existing?.note.isNullOrBlank()) {
+            if (existing != null) {
+                logsFlow.update { logs -> logs.filterNot { it.id == existing.id } }
+            }
+        } else {
+            val updated = HabitLog(
+                id = existing?.id ?: nextLogId++,
+                habitId = habitId,
+                date = date,
+                completedValue = clamped,
+                isCompleted = clamped >= targetValue.coerceAtLeast(0.0001),
+                note = existing?.note ?: "",
+                completedAtEpochMillis = System.currentTimeMillis()
+            )
+            logsFlow.update { logs ->
+                logs.filterNot { it.habitId == habitId && it.date == date } + updated
+            }
+        }
+    }
+
+    override suspend fun adjustHabitProgress(
+        habitId: Long,
+        date: LocalDate,
+        delta: Double,
+        targetValue: Double
+    ) {
+        val current = logsFlow.value.find { it.habitId == habitId && it.date == date }
+            ?.completedValue ?: 0.0
+        setHabitProgress(habitId, date, (current + delta).coerceAtLeast(0.0), targetValue)
+    }
+
+    override suspend fun toggleHabitSubtask(
+        habitId: Long,
+        date: LocalDate,
+        subtaskIndex: Int,
+        totalSubtasks: Int
+    ) {
+        val currentMask = logsFlow.value.find { it.habitId == habitId && it.date == date }
+            ?.completedSubtaskMask ?: 0
+        setHabitSubtaskMask(habitId, date, currentMask xor (1 shl subtaskIndex), totalSubtasks)
+    }
+
+    override suspend fun setHabitSubtaskMask(
+        habitId: Long,
+        date: LocalDate,
+        mask: Int,
+        totalSubtasks: Int
+    ) {
+        val safeTotal = totalSubtasks.coerceAtLeast(0)
+        val fullMask = (1 shl safeTotal) - 1
+        val validMask = mask and fullMask
+        val existing = logsFlow.value.find { it.habitId == habitId && it.date == date }
+        if (validMask == 0 && existing?.note.isNullOrBlank()) {
+            if (existing != null) {
+                logsFlow.update { logs -> logs.filterNot { it.id == existing.id } }
+            }
+        } else {
+            val updated = HabitLog(
+                id = existing?.id ?: nextLogId++,
+                habitId = habitId,
+                date = date,
+                completedValue = Integer.bitCount(validMask).toDouble(),
+                isCompleted = safeTotal > 0 && validMask == fullMask,
+                note = existing?.note ?: "",
+                completedSubtaskMask = validMask,
+                completedAtEpochMillis = System.currentTimeMillis()
+            )
+            logsFlow.update { logs ->
+                logs.filterNot { it.habitId == habitId && it.date == date } + updated
+            }
+        }
+    }
+
+    override suspend fun toggleQuitSlip(habitId: Long, date: LocalDate): Boolean {
+        val existing = logsFlow.value.find { it.habitId == habitId && it.date == date }
+        return if (existing != null && existing.completedValue > 0.0 && !existing.isCompleted) {
+            if (existing.note.isBlank()) {
+                logsFlow.update { logs -> logs.filterNot { it.id == existing.id } }
+            } else {
+                val updated = existing.copy(completedValue = 0.0, isCompleted = false)
+                logsFlow.update { logs ->
+                    logs.filterNot { it.id == existing.id } + updated
+                }
+            }
+            false
+        } else {
+            val updated = HabitLog(
+                id = existing?.id ?: nextLogId++,
+                habitId = habitId,
+                date = date,
+                completedValue = 1.0,
+                isCompleted = false,
+                note = existing?.note ?: "",
+                completedAtEpochMillis = System.currentTimeMillis()
+            )
+            logsFlow.update { logs ->
+                logs.filterNot { it.habitId == habitId && it.date == date } + updated
+            }
+            true
+        }
+    }
+
+    override suspend fun setQuitDayState(habitId: Long, date: LocalDate, state: QuitDayState) {
+        val existing = logsFlow.value.find { it.habitId == habitId && it.date == date }
+        when (state) {
+            QuitDayState.CLEAN -> {
+                if (existing != null) {
+                    if (existing.note.isBlank()) {
+                        logsFlow.update { logs -> logs.filterNot { it.id == existing.id } }
+                    } else {
+                        val updated = existing.copy(completedValue = 0.0, isCompleted = false)
+                        logsFlow.update { logs ->
+                            logs.filterNot { it.id == existing.id } + updated
+                        }
+                    }
+                }
+            }
+            QuitDayState.RESISTED -> {
+                val updated = HabitLog(
+                    id = existing?.id ?: nextLogId++,
+                    habitId = habitId,
+                    date = date,
+                    completedValue = 2.0,
+                    isCompleted = true,
+                    note = existing?.note ?: "",
+                    completedAtEpochMillis = System.currentTimeMillis()
+                )
+                logsFlow.update { logs ->
+                    logs.filterNot { it.habitId == habitId && it.date == date } + updated
+                }
+            }
+            QuitDayState.SLIPPED -> {
+                val updated = HabitLog(
+                    id = existing?.id ?: nextLogId++,
+                    habitId = habitId,
+                    date = date,
+                    completedValue = 1.0,
+                    isCompleted = false,
+                    note = existing?.note ?: "",
+                    completedAtEpochMillis = System.currentTimeMillis()
+                )
+                logsFlow.update { logs ->
+                    logs.filterNot { it.habitId == habitId && it.date == date } + updated
+                }
+            }
+        }
+    }
+
+    override suspend fun cycleQuitDayState(habitId: Long, date: LocalDate): QuitDayState {
+        val existing = logsFlow.value.find { it.habitId == habitId && it.date == date }
+        val current = existing?.toQuitDayState() ?: QuitDayState.CLEAN
+        val next = current.next()
+        setQuitDayState(habitId, date, next)
+        return next
+    }
+
+    override suspend fun saveHabitNote(habitId: Long, date: LocalDate, note: String) {
+        val trimmed = note.trim()
+        val existing = logsFlow.value.find { it.habitId == habitId && it.date == date }
+        if (existing != null) {
+            if (trimmed.isEmpty() && !existing.isCompleted && existing.completedValue <= 0.0) {
+                logsFlow.update { logs -> logs.filterNot { it.id == existing.id } }
+            } else {
+                val updated = existing.copy(note = trimmed)
+                logsFlow.update { logs ->
+                    logs.filterNot { it.id == existing.id } + updated
+                }
+            }
+        } else if (trimmed.isNotEmpty()) {
+            val newLog = HabitLog(
+                id = nextLogId++,
+                habitId = habitId,
+                date = date,
+                completedValue = 0.0,
+                isCompleted = false,
+                completedAtEpochMillis = System.currentTimeMillis(),
+                note = trimmed
+            )
+            logsFlow.update { it + newLog }
         }
     }
 

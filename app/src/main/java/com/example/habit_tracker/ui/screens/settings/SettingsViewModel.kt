@@ -6,17 +6,28 @@ import androidx.lifecycle.viewModelScope
 import com.example.habit_tracker.data.backup.BackupSummary
 import com.example.habit_tracker.data.backup.HabitBackupManager
 import com.example.habit_tracker.data.preferences.UserPreferencesRepository
+import com.example.habit_tracker.data.reminder.NoOpReminderScheduler
+import com.example.habit_tracker.data.reminder.ReminderScheduler
+import com.example.habit_tracker.data.repository.HabitRepository
+import com.example.habit_tracker.domain.model.CardStyle
+import com.example.habit_tracker.domain.model.Habit
+import com.example.habit_tracker.domain.model.HabitSortMode
+import com.example.habit_tracker.domain.model.HeatmapCellShape
 import com.example.habit_tracker.domain.model.ThemeMode
+import com.example.habit_tracker.domain.model.ThemePreset
 import com.example.habit_tracker.domain.model.UserPreferences
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.DayOfWeek
 
 class SettingsViewModel(
     private val userPreferencesRepository: UserPreferencesRepository,
-    private val backupManager: HabitBackupManager
+    private val backupManager: HabitBackupManager,
+    private val habitRepository: HabitRepository,
+    private val reminderScheduler: ReminderScheduler = NoOpReminderScheduler
 ) : ViewModel() {
 
     val preferences: StateFlow<UserPreferences> = userPreferencesRepository.preferencesFlow
@@ -26,9 +37,40 @@ class SettingsViewModel(
             initialValue = UserPreferences()
         )
 
+    val archivedHabits: StateFlow<List<Habit>> = habitRepository.observeArchivedHabits()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = emptyList()
+        )
+
     fun setThemeMode(mode: ThemeMode) {
         viewModelScope.launch {
             userPreferencesRepository.setThemeMode(mode)
+        }
+    }
+
+    fun setThemePreset(preset: ThemePreset) {
+        viewModelScope.launch {
+            userPreferencesRepository.setThemePreset(preset)
+        }
+    }
+
+    fun setCardStyle(style: CardStyle) {
+        viewModelScope.launch {
+            userPreferencesRepository.setCardStyle(style)
+        }
+    }
+
+    fun setCompactMode(enabled: Boolean) {
+        viewModelScope.launch {
+            userPreferencesRepository.setCompactMode(enabled)
+        }
+    }
+
+    fun setHeatmapCellShape(shape: HeatmapCellShape) {
+        viewModelScope.launch {
+            userPreferencesRepository.setHeatmapCellShape(shape)
         }
     }
 
@@ -44,6 +86,29 @@ class SettingsViewModel(
         }
     }
 
+    fun setHabitSortMode(mode: HabitSortMode) {
+        viewModelScope.launch {
+            userPreferencesRepository.setHabitSortMode(mode)
+        }
+    }
+
+    fun unarchiveHabit(habitId: Long) {
+        viewModelScope.launch {
+            habitRepository.setHabitArchived(habitId, false)
+            val habit = habitRepository.observeHabitById(habitId).firstOrNull()
+            if (habit != null && habit.reminderTime != null) {
+                reminderScheduler.scheduleReminder(habit)
+            }
+        }
+    }
+
+    fun deleteHabit(habitId: Long) {
+        viewModelScope.launch {
+            reminderScheduler.cancelReminder(habitId)
+            habitRepository.deleteHabit(habitId)
+        }
+    }
+
     suspend fun exportBackupJson(): Result<String> = runCatching {
         backupManager.exportJson()
     }
@@ -55,7 +120,9 @@ class SettingsViewModel(
     companion object {
         fun factory(
             userPreferencesRepository: UserPreferencesRepository,
-            backupManager: HabitBackupManager
+            backupManager: HabitBackupManager,
+            habitRepository: HabitRepository,
+            reminderScheduler: ReminderScheduler = NoOpReminderScheduler
         ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -64,7 +131,9 @@ class SettingsViewModel(
                 }
                 return SettingsViewModel(
                     userPreferencesRepository = userPreferencesRepository,
-                    backupManager = backupManager
+                    backupManager = backupManager,
+                    habitRepository = habitRepository,
+                    reminderScheduler = reminderScheduler
                 ) as T
             }
         }

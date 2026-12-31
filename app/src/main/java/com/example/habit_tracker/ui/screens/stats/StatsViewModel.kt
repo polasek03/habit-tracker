@@ -6,8 +6,12 @@ import androidx.lifecycle.viewModelScope
 import com.example.habit_tracker.data.preferences.UserPreferencesRepository
 import com.example.habit_tracker.data.repository.HabitRepository
 import com.example.habit_tracker.domain.logic.HeatmapCalculator
+import com.example.habit_tracker.domain.logic.ScheduleUtils
 import com.example.habit_tracker.domain.logic.StreakCalculator
+import com.example.habit_tracker.domain.model.HabitType
+import com.example.habit_tracker.domain.model.QuitDayState
 import com.example.habit_tracker.domain.model.UserPreferences
+import com.example.habit_tracker.domain.model.toQuitDayState
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -34,8 +38,10 @@ class StatsViewModel(
         preferencesFlow
     ) { activeHabits, logs, prefs ->
         val activeHabitIds = activeHabits.mapTo(hashSetOf()) { it.id }
-        val activeCompletedLogs = logs.filter { it.isCompleted && it.habitId in activeHabitIds }
+        val activeLogs = logs.filter { it.habitId in activeHabitIds }
+        val activeCompletedLogs = activeLogs.filter { it.isCompleted }
 
+        val logsByHabit = activeLogs.groupBy { it.habitId }
         val completedDatesByHabit: Map<Long, Set<LocalDate>> = activeCompletedLogs
             .groupBy(
                 keySelector = { it.habitId },
@@ -46,12 +52,54 @@ class StatsViewModel(
         val thirtyDaysStart = today.minusDays(29)
         val yearStart = today.minusDays(364)
 
-        val habitStats = activeHabits.map { habit ->
+        val sortedActiveHabits = ScheduleUtils.sortHabits(activeHabits, prefs.habitSortMode, today)
+        val habitStats = sortedActiveHabits.map { habit ->
+            val habitLogs = logsByHabit[habit.id].orEmpty()
             val completedDates = completedDatesByHabit[habit.id].orEmpty()
-            val streakStats = StreakCalculator.calculateStreaks(
-                scheduledDays = habit.scheduledDays,
+            val notesByDate = habitLogs
+                .filter { it.note.isNotBlank() }
+                .associate { it.date to it.note }
+            val positiveValuesByDate = habitLogs
+                .filter { it.completedValue > 0.0 }
+                .associate { it.date to it.completedValue }
+            val subtaskMasksByDate = habitLogs
+                .filter { it.completedSubtaskMask != 0 }
+                .associate { it.date to it.completedSubtaskMask }
+            val slipDates = if (habit.type == HabitType.QUIT) {
+                habitLogs
+                    .filter { it.toQuitDayState() == QuitDayState.SLIPPED }
+                    .map { it.date }
+                    .toSet()
+            } else {
+                emptySet()
+            }
+            val resistedDates = if (habit.type == HabitType.QUIT) {
+                habitLogs
+                    .filter { it.toQuitDayState() == QuitDayState.RESISTED }
+                    .map { it.date }
+                    .toSet()
+            } else {
+                emptySet()
+            }
+            val isSlippedToday = today in slipDates
+            val todayLog = habitLogs.firstOrNull { it.date == today }
+            val todayQuitState = if (habit.type == HabitType.QUIT) {
+                todayLog?.toQuitDayState() ?: QuitDayState.CLEAN
+            } else {
+                QuitDayState.CLEAN
+            }
+            val completedValueToday = todayLog?.completedValue ?: 0.0
+            val weeklyCompletedCount = StreakCalculator.completionsInCurrentWeek(
                 completedDates = completedDates,
-                today = today
+                today = today,
+                weekStartDay = prefs.weekStartDay
+            )
+            val streakStats = StreakCalculator.calculateStreaks(
+                habit = habit,
+                completedDates = completedDates,
+                today = today,
+                weekStartDay = prefs.weekStartDay,
+                slipDates = slipDates
             )
             val completionRate30d = HeatmapCalculator.calculateCompletionRate(
                 scheduledDays = habit.scheduledDays,
@@ -59,19 +107,52 @@ class StatsViewModel(
                 startDate = thirtyDaysStart,
                 endDate = today
             )
-            val heatmap = HeatmapCalculator.buildHabitHeatmap(
-                completedDates = completedDates,
-                today = today,
-                weekStartDay = prefs.weekStartDay
-            )
+            val heatmap = when (habit.type) {
+                HabitType.MULTITASK -> HeatmapCalculator.buildMultitaskHabitHeatmap(
+                    masksByDate = subtaskMasksByDate,
+                    totalSubtasks = habit.subtasks.size,
+                    today = today,
+                    weekStartDay = prefs.weekStartDay
+                )
+                HabitType.QUIT -> HeatmapCalculator.buildQuitHabitHeatmap(
+                    createdAt = habit.createdAt,
+                    slipDates = slipDates,
+                    resistedDates = resistedDates,
+                    today = today,
+                    weekStartDay = prefs.weekStartDay
+                )
+                HabitType.MEASURABLE -> {
+                    val valuesByDate = habitLogs.associate { it.date to it.completedValue }
+                    HeatmapCalculator.buildMeasurableHabitHeatmap(
+                        valuesByDate = valuesByDate,
+                        targetValue = habit.targetValue,
+                        today = today,
+                        weekStartDay = prefs.weekStartDay
+                    )
+                }
+                else -> HeatmapCalculator.buildHabitHeatmap(
+                    completedDates = completedDates,
+                    today = today,
+                    weekStartDay = prefs.weekStartDay
+                )
+            }
             HabitHeatmapStats(
                 habit = habit,
                 isCompletedToday = today in completedDates,
+                completedValueToday = completedValueToday,
+                weeklyCompletedCount = weeklyCompletedCount,
                 currentStreak = streakStats.currentStreak,
                 longestStreak = streakStats.longestStreak,
                 completionRate30d = completionRate30d,
                 totalCompletions = completedDates.size,
                 completedDates = completedDates,
+                notesByDate = notesByDate,
+                valuesByDate = positiveValuesByDate,
+                subtaskMasksByDate = subtaskMasksByDate,
+                slipDates = slipDates,
+                isSlippedToday = isSlippedToday,
+                resistedDates = resistedDates,
+                todayQuitState = todayQuitState,
                 heatmap = heatmap
             )
         }
@@ -105,15 +186,48 @@ class StatsViewModel(
     )
 
     fun toggleHabitToday(habitId: Long) {
+        val habit = uiState.value.habitStats.firstOrNull { it.habit.id == habitId }?.habit
         viewModelScope.launch {
-            habitRepository.toggleHabitCompletion(habitId, today)
+            when (habit?.type) {
+                HabitType.MEASURABLE -> habitRepository.adjustHabitProgress(habitId, today, 1.0, habit.targetValue)
+                HabitType.QUIT -> habitRepository.cycleQuitDayState(habitId, today)
+                else -> habitRepository.toggleHabitCompletion(habitId, today)
+            }
         }
     }
 
     fun toggleHabitOnDate(habitId: Long, date: LocalDate) {
         if (date.isAfter(today)) return
+        val habit = uiState.value.habitStats.firstOrNull { it.habit.id == habitId }?.habit
         viewModelScope.launch {
-            habitRepository.toggleHabitCompletion(habitId, date)
+            if (habit?.type == HabitType.QUIT) {
+                habitRepository.cycleQuitDayState(habitId, date)
+            } else {
+                habitRepository.toggleHabitCompletion(habitId, date)
+            }
+        }
+    }
+
+    fun toggleHabitSubtask(habitId: Long, date: LocalDate, subtaskIndex: Int) {
+        if (date.isAfter(today)) return
+        val habit = uiState.value.habitStats.firstOrNull { it.habit.id == habitId }?.habit ?: return
+        viewModelScope.launch {
+            habitRepository.toggleHabitSubtask(habitId, date, subtaskIndex, habit.subtasks.size)
+        }
+    }
+
+    fun setHabitValueOnDate(habitId: Long, date: LocalDate, value: Double) {
+        if (date.isAfter(today)) return
+        val habit = uiState.value.habitStats.firstOrNull { it.habit.id == habitId }?.habit ?: return
+        viewModelScope.launch {
+            habitRepository.setHabitProgress(habitId, date, value, habit.targetValue)
+        }
+    }
+
+    fun saveHabitNote(habitId: Long, date: LocalDate, note: String) {
+        if (date.isAfter(today)) return
+        viewModelScope.launch {
+            habitRepository.saveHabitNote(habitId, date, note)
         }
     }
 

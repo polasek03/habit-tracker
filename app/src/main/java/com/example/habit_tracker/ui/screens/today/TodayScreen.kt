@@ -18,12 +18,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -62,8 +59,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.habit_tracker.domain.model.Habit
+import com.example.habit_tracker.ui.components.CheckInNoteDialog
 import com.example.habit_tracker.ui.screens.today.components.AddEditHabitSheet
-import com.example.habit_tracker.ui.screens.today.components.ArchivedHabitsSheet
 import com.example.habit_tracker.ui.screens.today.components.HabitCard
 import kotlinx.coroutines.launch
 import java.time.format.DateTimeFormatter
@@ -83,7 +80,7 @@ fun TodayScreen(
 
     var showAddEditSheet by remember { mutableStateOf(false) }
     var editingHabit by remember { mutableStateOf<Habit?>(null) }
-    var showArchivedSheet by remember { mutableStateOf(false) }
+    var habitForNote by remember { mutableStateOf<TodayHabitItem?>(null) }
     var habitPendingDelete by remember { mutableStateOf<Habit?>(null) }
     var isReorderMode by remember { mutableStateOf(false) }
     val reorderItems = remember { mutableStateListOf<TodayHabitItem>() }
@@ -146,27 +143,6 @@ fun TodayScreen(
                                 } else {
                                     "Reorder habits"
                                 }
-                            )
-                        }
-                    }
-                    IconButton(onClick = { showArchivedSheet = true }) {
-                        if (uiState.archivedHabits.isNotEmpty()) {
-                            BadgedBox(
-                                badge = {
-                                    Badge {
-                                        Text(text = uiState.archivedHabits.size.toString())
-                                    }
-                                }
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Inventory2,
-                                    contentDescription = "Archived habits"
-                                )
-                            }
-                        } else {
-                            Icon(
-                                imageVector = Icons.Rounded.Inventory2,
-                                contentDescription = "Archived habits"
                             )
                         }
                     }
@@ -373,7 +349,15 @@ fun TodayScreen(
                             },
                             onArchive = { onArchiveHabit(item.habit) },
                             onDelete = { habitPendingDelete = item.habit },
-                            onClick = { onHabitClick(item.habit.id) }
+                            onClick = { onHabitClick(item.habit.id) },
+                            onLongClick = { habitForNote = item },
+                            onIncrement = { viewModel.adjustHabitProgress(item.habit, 1.0) },
+                            onDecrement = { viewModel.adjustHabitProgress(item.habit, -1.0) },
+                            onSetValue = { v -> viewModel.setHabitProgress(item.habit, v) },
+                            completedSubtaskMask = item.completedSubtaskMask,
+                            isSlippedToday = item.isSlippedToday,
+                            todayQuitState = item.todayQuitState,
+                            onToggleSubtask = { index -> viewModel.toggleHabitSubtask(item.habit, index) }
                         )
                     }
                 }
@@ -401,7 +385,8 @@ fun TodayScreen(
                             },
                             onArchive = { onArchiveHabit(item.habit) },
                             onDelete = { habitPendingDelete = item.habit },
-                            onClick = { onHabitClick(item.habit.id) }
+                            onClick = { onHabitClick(item.habit.id) },
+                            onLongClick = { habitForNote = item }
                         )
                     }
                 }
@@ -416,7 +401,7 @@ fun TodayScreen(
                 showAddEditSheet = false
                 editingHabit = null
             },
-            onSave = { name, description, colorHex, scheduledDays, reminderTime, iconName ->
+            onSave = { name, description, colorHex, scheduledDays, reminderTime, iconName, type, targetValue, unit, weeklyTarget, subtasks ->
                 viewModel.saveHabit(
                     existingHabit = editingHabit,
                     name = name,
@@ -424,7 +409,12 @@ fun TodayScreen(
                     colorHex = colorHex,
                     scheduledDays = scheduledDays,
                     reminderTime = reminderTime,
-                    iconName = iconName
+                    iconName = iconName,
+                    type = type,
+                    targetValue = targetValue,
+                    unit = unit,
+                    weeklyTarget = weeklyTarget,
+                    subtasks = subtasks
                 )
                 showAddEditSheet = false
                 editingHabit = null
@@ -432,12 +422,16 @@ fun TodayScreen(
         )
     }
 
-    if (showArchivedSheet) {
-        ArchivedHabitsSheet(
-            archivedHabits = uiState.archivedHabits,
-            onDismiss = { showArchivedSheet = false },
-            onRestore = { habitId -> viewModel.unarchiveHabit(habitId) },
-            onDeleteRequest = { habit -> habitPendingDelete = habit }
+    habitForNote?.let { target ->
+        CheckInNoteDialog(
+            habitName = target.habit.name,
+            date = uiState.today,
+            initialNote = target.todayNote,
+            onDismiss = { habitForNote = null },
+            onSave = { note ->
+                viewModel.saveTodayNote(target.habit.id, note)
+                habitForNote = null
+            }
         )
     }
 

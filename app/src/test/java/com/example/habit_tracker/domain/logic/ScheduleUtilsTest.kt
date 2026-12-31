@@ -1,6 +1,7 @@
 package com.example.habit_tracker.domain.logic
 
 import com.example.habit_tracker.domain.model.Habit
+import com.example.habit_tracker.domain.model.HabitSortMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -79,5 +80,89 @@ class ScheduleUtilsTest {
         assertTrue(ScheduleUtils.isScheduledOn(habit, thursday))
         assertFalse(ScheduleUtils.isScheduledOn(habit, wednesday))
         assertFalse(ScheduleUtils.isScheduledOn(habit, friday))
+    }
+
+    @Test
+    fun `daysUntilNextScheduled returns 0 when scheduled today`() {
+        val monday = LocalDate.of(2025, 1, 6)
+        val habit = Habit(
+            name = "Workout",
+            scheduledDays = setOf(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY)
+        )
+
+        assertEquals(0, ScheduleUtils.daysUntilNextScheduled(habit, monday))
+    }
+
+    @Test
+    fun `daysUntilNextScheduled returns 1 when scheduled tomorrow`() {
+        val monday = LocalDate.of(2025, 1, 6)
+        val habit = Habit(
+            name = "Reading",
+            scheduledDays = setOf(DayOfWeek.TUESDAY, DayOfWeek.THURSDAY)
+        )
+
+        assertEquals(1, ScheduleUtils.daysUntilNextScheduled(habit, monday))
+    }
+
+    @Test
+    fun `daysUntilNextScheduled returns 2 for weekday-only habit on Saturday`() {
+        val saturday = LocalDate.of(2025, 1, 11)
+        val habit = Habit(
+            name = "Deep Work",
+            scheduledDays = setOf(
+                DayOfWeek.MONDAY,
+                DayOfWeek.TUESDAY,
+                DayOfWeek.WEDNESDAY,
+                DayOfWeek.THURSDAY,
+                DayOfWeek.FRIDAY
+            )
+        )
+
+        assertEquals(2, ScheduleUtils.daysUntilNextScheduled(habit, saturday))
+    }
+
+    @Test
+    fun `daysUntilNextScheduled returns 0 for flexible weekly goal habit`() {
+        val saturday = LocalDate.of(2025, 1, 11)
+        val habit = Habit(
+            name = "Gym",
+            scheduledDays = setOf(DayOfWeek.MONDAY),
+            weeklyTarget = 3
+        )
+
+        assertEquals(0, ScheduleUtils.daysUntilNextScheduled(habit, saturday))
+    }
+
+    @Test
+    fun `sortHabits orders by sortOrder then id in CUSTOM_ORDER mode`() {
+        val saturday = LocalDate.of(2025, 1, 11)
+        val habitA = Habit(id = 3, name = "A", sortOrder = 1, scheduledDays = setOf(DayOfWeek.SATURDAY))
+        val habitB = Habit(id = 1, name = "B", sortOrder = 0, scheduledDays = setOf(DayOfWeek.MONDAY))
+        val habitC = Habit(id = 2, name = "C", sortOrder = 1, scheduledDays = setOf(DayOfWeek.SUNDAY))
+
+        val sorted = ScheduleUtils.sortHabits(
+            habits = listOf(habitA, habitB, habitC),
+            sortMode = HabitSortMode.CUSTOM_ORDER,
+            today = saturday
+        )
+
+        assertEquals(listOf(1L, 2L, 3L), sorted.map { it.id })
+    }
+
+    @Test
+    fun `sortHabits orders by nearest scheduled day then sortOrder then id in SCHEDULE_NEAREST mode`() {
+        val saturday = LocalDate.of(2025, 1, 11)
+        val mondayHabit = Habit(id = 1, name = "Mon", sortOrder = 0, scheduledDays = setOf(DayOfWeek.MONDAY))
+        val sundayHabit = Habit(id = 2, name = "Sun", sortOrder = 5, scheduledDays = setOf(DayOfWeek.SUNDAY))
+        val todayHabitLaterOrder = Habit(id = 3, name = "SatLate", sortOrder = 2, scheduledDays = setOf(DayOfWeek.SATURDAY))
+        val flexibleHabit = Habit(id = 4, name = "Flex", sortOrder = 1, scheduledDays = setOf(DayOfWeek.WEDNESDAY), weeklyTarget = 2)
+
+        val sorted = ScheduleUtils.sortHabits(
+            habits = listOf(mondayHabit, sundayHabit, todayHabitLaterOrder, flexibleHabit),
+            sortMode = HabitSortMode.SCHEDULE_NEAREST,
+            today = saturday
+        )
+
+        assertEquals(listOf(4L, 3L, 2L, 1L), sorted.map { it.id })
     }
 }

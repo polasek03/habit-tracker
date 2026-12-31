@@ -218,4 +218,120 @@ class HeatmapCalculatorTest {
         )
         assertEquals(0f, noScheduledInRangeRate, 0.0001f)
     }
+
+    @Test
+    fun buildMeasurableHabitHeatmap_mapsValuesAgainstTargetToLevels0Through4() {
+        val day0 = today.minusDays(5) // 0.0 (0%) -> level 0
+        val day1 = today.minusDays(4) // 2.0 (25%) -> level 1
+        val day2 = today.minusDays(3) // 4.0 (50%) -> level 2
+        val day3 = today.minusDays(2) // 6.0 (75%) -> level 3
+        val day4 = today.minusDays(1) // 8.0 (100%) -> level 4
+        val day5 = today              // 10.0 (125%) -> level 4
+
+        val grid = HeatmapCalculator.buildMeasurableHabitHeatmap(
+            valuesByDate = mapOf(
+                day0 to 0.0,
+                day1 to 2.0,
+                day2 to 4.0,
+                day3 to 6.0,
+                day4 to 8.0,
+                day5 to 10.0
+            ),
+            targetValue = 8.0,
+            today = today,
+            weekStartDay = DayOfWeek.MONDAY
+        )
+        val cellsByDate = grid.weeks.flatten().associateBy { it.date }
+
+        assertEquals(0, cellsByDate.getValue(day0).level)
+        assertEquals(1, cellsByDate.getValue(day1).level)
+        assertEquals(2, cellsByDate.getValue(day2).level)
+        assertEquals(3, cellsByDate.getValue(day3).level)
+        assertEquals(4, cellsByDate.getValue(day4).level)
+        assertEquals(4, cellsByDate.getValue(day5).level)
+    }
+
+    @Test
+    fun buildMultitaskHabitHeatmap_preservesSubtaskMaskAndMapsLevels() {
+        val noneDone = today.minusDays(2)    // mask 0b000 (0/3) -> level 0
+        val partialDone = today.minusDays(1) // mask 0b101 (2/3) -> level 2
+        val allDone = today                  // mask 0b111 (3/3) -> level 4
+
+        val grid = HeatmapCalculator.buildMultitaskHabitHeatmap(
+            masksByDate = mapOf(
+                noneDone to 0b000,
+                partialDone to 0b101,
+                allDone to 0b111
+            ),
+            totalSubtasks = 3,
+            today = today,
+            weekStartDay = DayOfWeek.MONDAY
+        )
+        val cellsByDate = grid.weeks.flatten().associateBy { it.date }
+
+        val noneCell = cellsByDate.getValue(noneDone)
+        assertEquals(0b000, noneCell.subtaskMask)
+        assertEquals(0, noneCell.count)
+        assertEquals(0, noneCell.level)
+
+        val partialCell = cellsByDate.getValue(partialDone)
+        assertEquals(0b101, partialCell.subtaskMask)
+        assertEquals(2, partialCell.count)
+        assertEquals(2, partialCell.level)
+
+        val allCell = cellsByDate.getValue(allDone)
+        assertEquals(0b111, allCell.subtaskMask)
+        assertEquals(3, allCell.count)
+        assertEquals(4, allCell.level)
+    }
+
+    @Test
+    fun buildQuitHabitHeatmap_distinguishesPreCreationCleanResistedAndSlipDays() {
+        val createdAt = today.minusDays(4)
+        val beforeCreation = createdAt.minusDays(1)
+        val cleanDay = today.minusDays(3)
+        val resistedDay = today.minusDays(2)
+        val slipDay = today.minusDays(1)
+
+        val grid = HeatmapCalculator.buildQuitHabitHeatmap(
+            createdAt = createdAt,
+            slipDates = setOf(slipDay),
+            today = today,
+            weekStartDay = DayOfWeek.MONDAY,
+            resistedDates = setOf(resistedDay)
+        )
+        val cellsByDate = grid.weeks.flatten().associateBy { it.date }
+
+        val preCreationCell = cellsByDate.getValue(beforeCreation)
+        assertEquals(0, preCreationCell.level)
+        assertFalse(preCreationCell.isSlip)
+        assertFalse(preCreationCell.isResisted)
+        assertFalse(preCreationCell.isFuture)
+
+        val cleanCell = cellsByDate.getValue(cleanDay)
+        assertEquals(4, cleanCell.level)
+        assertEquals(1, cleanCell.count)
+        assertFalse(cleanCell.isSlip)
+        assertFalse(cleanCell.isResisted)
+        assertFalse(cleanCell.isFuture)
+
+        val resistedCell = cellsByDate.getValue(resistedDay)
+        assertEquals(4, resistedCell.level)
+        assertEquals(1, resistedCell.count)
+        assertTrue(resistedCell.isResisted)
+        assertFalse(resistedCell.isSlip)
+        assertFalse(resistedCell.isFuture)
+
+        val slipCell = cellsByDate.getValue(slipDay)
+        assertEquals(0, slipCell.level)
+        assertEquals(0, slipCell.count)
+        assertTrue(slipCell.isSlip)
+        assertFalse(slipCell.isResisted)
+        assertFalse(slipCell.isFuture)
+
+        val todayCell = cellsByDate.getValue(today)
+        assertEquals(4, todayCell.level)
+        assertFalse(todayCell.isSlip)
+        assertFalse(todayCell.isResisted)
+    }
 }

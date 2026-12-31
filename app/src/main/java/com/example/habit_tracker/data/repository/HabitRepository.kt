@@ -2,6 +2,7 @@ package com.example.habit_tracker.data.repository
 
 import com.example.habit_tracker.domain.model.Habit
 import com.example.habit_tracker.domain.model.HabitLog
+import com.example.habit_tracker.domain.model.QuitDayState
 import kotlinx.coroutines.flow.Flow
 import java.time.LocalDate
 
@@ -22,5 +23,13 @@ interface HabitRepository {
     suspend fun updateHabitOrders(orderedIds: List<Long>)
     suspend fun deleteHabit(id: Long)
     suspend fun toggleHabitCompletion(habitId: Long, date: LocalDate): Boolean
+    suspend fun setHabitProgress(habitId: Long, date: LocalDate, value: Double, targetValue: Double)
+    suspend fun adjustHabitProgress(habitId: Long, date: LocalDate, delta: Double, targetValue: Double)
+    suspend fun toggleHabitSubtask(habitId: Long, date: LocalDate, subtaskIndex: Int, totalSubtasks: Int)
+    suspend fun setHabitSubtaskMask(habitId: Long, date: LocalDate, mask: Int, totalSubtasks: Int)
+    suspend fun toggleQuitSlip(habitId: Long, date: LocalDate): Boolean
+    suspend fun setQuitDayState(habitId: Long, date: LocalDate, state: QuitDayState)
+    suspend fun cycleQuitDayState(habitId: Long, date: LocalDate): QuitDayState
+    suspend fun saveHabitNote(habitId: Long, date: LocalDate, note: String)
     suspend fun insertLogDirect(log: HabitLog)
 }

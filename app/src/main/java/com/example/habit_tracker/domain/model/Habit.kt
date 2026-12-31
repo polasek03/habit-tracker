@@ -11,11 +11,13 @@ data class Habit(
     val type: HabitType = HabitType.YES_NO,
     val targetValue: Double = 1.0,
     val unit: String = "",
+    val weeklyTarget: Int? = null,
     val colorHex: Long = 0xFF577399,
     val iconName: String = "check_circle",
     val scheduledDays: Set<DayOfWeek> = DayOfWeek.entries.toSet(),
     val reminderTime: LocalTime? = null,
     val isArchived: Boolean = false,
     val sortOrder: Int = 0,
-    val createdAt: LocalDate = LocalDate.now()
+    val createdAt: LocalDate = LocalDate.now(),
+    val subtasks: List<HabitSubtask> = emptyList()
 )

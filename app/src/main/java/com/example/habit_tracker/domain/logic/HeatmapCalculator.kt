@@ -12,7 +12,10 @@ data class HeatmapCell(
     val date: LocalDate,
     val count: Int,
     val level: Int, // 0..4
-    val isFuture: Boolean
+    val isFuture: Boolean,
+    val subtaskMask: Int = 0,
+    val isSlip: Boolean = false,
+    val isResisted: Boolean = false
 )
 
 @Immutable
@@ -118,6 +121,179 @@ object HeatmapCalculator {
                         count = if (isCompleted) 1 else 0,
                         level = if (isCompleted) 4 else 0,
                         isFuture = false
+                    )
+                }
+            }
+        }
+
+        return HeatmapGrid(
+            weeks = weeks,
+            startDate = firstWeekStart,
+            endDate = endDate,
+            weekStartDay = weekStartDay
+        )
+    }
+
+    fun buildMeasurableHabitHeatmap(
+        valuesByDate: Map<LocalDate, Double>,
+        targetValue: Double,
+        today: LocalDate = LocalDate.now(),
+        weekStartDay: DayOfWeek = DayOfWeek.MONDAY,
+        weeksCount: Int = 52
+    ): HeatmapGrid {
+        val safeWeeksCount = weeksCount.coerceAtLeast(1)
+        val lastWeekStart = today.with(TemporalAdjusters.previousOrSame(weekStartDay))
+        val firstWeekStart = lastWeekStart.minusWeeks((safeWeeksCount - 1).toLong())
+        val endDate = lastWeekStart.plusDays(6)
+
+        val weeks = List(safeWeeksCount) { weekIndex ->
+            val weekStart = firstWeekStart.plusWeeks(weekIndex.toLong())
+            List(7) { dayOffset ->
+                val date = weekStart.plusDays(dayOffset.toLong())
+                if (date.isAfter(today)) {
+                    HeatmapCell(
+                        date = date,
+                        count = 0,
+                        level = 0,
+                        isFuture = true
+                    )
+                } else {
+                    val v = valuesByDate[date] ?: 0.0
+                    val ratio = v / targetValue.coerceAtLeast(0.0001)
+                    val level = when {
+                        v <= 0.0 -> 0
+                        ratio >= 1.0 -> 4
+                        ratio >= 0.75 -> 3
+                        ratio >= 0.50 -> 2
+                        else -> 1
+                    }
+                    HeatmapCell(
+                        date = date,
+                        count = v.toInt(),
+                        level = level,
+                        isFuture = false
+                    )
+                }
+            }
+        }
+
+        return HeatmapGrid(
+            weeks = weeks,
+            startDate = firstWeekStart,
+            endDate = endDate,
+            weekStartDay = weekStartDay
+        )
+    }
+
+    fun buildMultitaskHabitHeatmap(
+        masksByDate: Map<LocalDate, Int>,
+        totalSubtasks: Int,
+        today: LocalDate = LocalDate.now(),
+        weekStartDay: DayOfWeek = DayOfWeek.MONDAY,
+        weeksCount: Int = 52
+    ): HeatmapGrid {
+        val safeWeeksCount = weeksCount.coerceAtLeast(1)
+        val lastWeekStart = today.with(TemporalAdjusters.previousOrSame(weekStartDay))
+        val firstWeekStart = lastWeekStart.minusWeeks((safeWeeksCount - 1).toLong())
+        val endDate = lastWeekStart.plusDays(6)
+
+        val weeks = List(safeWeeksCount) { weekIndex ->
+            val weekStart = firstWeekStart.plusWeeks(weekIndex.toLong())
+            List(7) { dayOffset ->
+                val date = weekStart.plusDays(dayOffset.toLong())
+                if (date.isAfter(today)) {
+                    HeatmapCell(
+                        date = date,
+                        count = 0,
+                        level = 0,
+                        isFuture = true
+                    )
+                } else {
+                    val mask = masksByDate[date] ?: 0
+                    val count = Integer.bitCount(mask)
+                    val level = when {
+                        count == 0 -> 0
+                        totalSubtasks > 0 && count >= totalSubtasks -> 4
+                        else -> 2
+                    }
+                    HeatmapCell(
+                        date = date,
+                        count = count,
+                        level = level,
+                        isFuture = false,
+                        subtaskMask = mask
+                    )
+                }
+            }
+        }
+
+        return HeatmapGrid(
+            weeks = weeks,
+            startDate = firstWeekStart,
+            endDate = endDate,
+            weekStartDay = weekStartDay
+        )
+    }
+
+    fun buildQuitHabitHeatmap(
+        createdAt: LocalDate,
+        slipDates: Set<LocalDate>,
+        today: LocalDate = LocalDate.now(),
+        weekStartDay: DayOfWeek = DayOfWeek.MONDAY,
+        weeksCount: Int = 52,
+        resistedDates: Set<LocalDate> = emptySet()
+    ): HeatmapGrid {
+        val safeWeeksCount = weeksCount.coerceAtLeast(1)
+        val lastWeekStart = today.with(TemporalAdjusters.previousOrSame(weekStartDay))
+        val firstWeekStart = lastWeekStart.minusWeeks((safeWeeksCount - 1).toLong())
+        val endDate = lastWeekStart.plusDays(6)
+
+        val weeks = List(safeWeeksCount) { weekIndex ->
+            val weekStart = firstWeekStart.plusWeeks(weekIndex.toLong())
+            List(7) { dayOffset ->
+                val date = weekStart.plusDays(dayOffset.toLong())
+                if (date.isAfter(today)) {
+                    HeatmapCell(
+                        date = date,
+                        count = 0,
+                        level = 0,
+                        isFuture = true
+                    )
+                } else if (date.isBefore(createdAt)) {
+                    HeatmapCell(
+                        date = date,
+                        count = 0,
+                        level = 0,
+                        isFuture = false,
+                        isSlip = false,
+                        isResisted = false
+                    )
+                } else if (date in slipDates) {
+                    HeatmapCell(
+                        date = date,
+                        count = 0,
+                        level = 0,
+                        isFuture = false,
+                        isSlip = true,
+                        isResisted = false
+                    )
+                } else if (date in resistedDates) {
+                    HeatmapCell(
+                        date = date,
+                        count = 1,
+                        level = 4,
+                        isFuture = false,
+                        isSlip = false,
+                        isResisted = true
+                    )
+                } else {
+                    HeatmapCell(
+                        date = date,
+                        count = 1,
+                        level = 4,
+                        isFuture = false,
+                        isSlip = false,
+                        isResisted = false
                     )
                 }
             }

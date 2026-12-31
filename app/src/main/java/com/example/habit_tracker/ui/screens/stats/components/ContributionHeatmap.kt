@@ -29,11 +29,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.habit_tracker.domain.logic.HeatmapGrid
+import com.example.habit_tracker.domain.model.HeatmapCellShape
 import com.example.habit_tracker.ui.theme.HabitTheme
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -51,10 +53,13 @@ fun ContributionHeatmap(
     grid: HeatmapGrid,
     today: LocalDate,
     singleHabitColor: Color? = null,
+    subtaskColors: List<Color> = emptyList(),
+    isQuitHabit: Boolean = false,
     onClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val heatmapColors = HabitTheme.heatmapColors
+    val cellShape = HabitTheme.appearance.heatmapCellShape
     val scrollState = rememberScrollState()
     var hasScrolledToEnd by remember(grid.weeks.size) { mutableStateOf(false) }
 
@@ -163,7 +168,11 @@ fun ContributionHeatmap(
                 val cellSpacingPx = CellSpacing.toPx()
                 val stepPx = cellSizePx + cellSpacingPx
                 val topOffsetPx = MonthLabelHeight.toPx() + cellSpacingPx
-                val cornerRadiusPx = CellCornerRadius.toPx()
+                val cornerRadiusPx = when (cellShape) {
+                    HeatmapCellShape.ROUNDED -> CellCornerRadius.toPx()
+                    HeatmapCellShape.CIRCLE -> cellSizePx / 2f
+                    HeatmapCellShape.SHARP -> 0f
+                }
                 val cornerRadius = CornerRadius(cornerRadiusPx, cornerRadiusPx)
                 val cellSize = Size(cellSizePx, cellSizePx)
 
@@ -206,9 +215,55 @@ fun ContributionHeatmap(
                                 cornerRadius = cornerRadius,
                                 style = futureStroke
                             )
+                        } else if (isQuitHabit && cell.isSlip) {
+                            drawRoundRect(
+                                color = Color(0xFFEF4444),
+                                topLeft = topLeft,
+                                size = cellSize,
+                                cornerRadius = cornerRadius
+                            )
+                        } else if (isQuitHabit && cell.isResisted) {
+                            drawRoundRect(
+                                color = Color(0xFFF59E0B),
+                                topLeft = topLeft,
+                                size = cellSize,
+                                cornerRadius = cornerRadius
+                            )
+                        } else if (subtaskColors.isNotEmpty() && cell.subtaskMask != 0) {
+                            val baseColor = singleHabitColor ?: level4Color
+                            val fillColor = if (subtaskColors.size == 2) {
+                                when (cell.subtaskMask and 0b11) {
+                                    0b01 -> subtaskColors[0]
+                                    0b10 -> subtaskColors[1]
+                                    0b11 -> baseColor
+                                    else -> emptyColor
+                                }
+                            } else {
+                                val completedCount = subtaskColors.indices.count { bit ->
+                                    (cell.subtaskMask and (1 shl bit)) != 0
+                                }
+                                if (completedCount == 0) {
+                                    emptyColor
+                                } else {
+                                    val fraction = 0.25f + 0.75f * (completedCount.toFloat() / subtaskColors.size)
+                                    lerp(emptyColor, baseColor, fraction)
+                                }
+                            }
+                            drawRoundRect(
+                                color = fillColor,
+                                topLeft = topLeft,
+                                size = cellSize,
+                                cornerRadius = cornerRadius
+                            )
                         } else {
-                            val fillColor = if (singleHabitColor != null && cell.level > 0) {
-                                singleHabitColor
+                            val fillColor = if (singleHabitColor != null) {
+                                when (cell.level) {
+                                    0 -> emptyColor
+                                    1 -> lerp(emptyColor, singleHabitColor, 0.30f)
+                                    2 -> lerp(emptyColor, singleHabitColor, 0.55f)
+                                    3 -> lerp(emptyColor, singleHabitColor, 0.78f)
+                                    else -> singleHabitColor
+                                }
                             } else {
                                 when (cell.level) {
                                     0 -> emptyColor
