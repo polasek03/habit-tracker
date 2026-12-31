@@ -10,6 +10,7 @@ import com.example.habit_tracker.domain.logic.QuestEngine
 import com.example.habit_tracker.domain.logic.RankCalculator
 import com.example.habit_tracker.domain.logic.ScheduleUtils
 import com.example.habit_tracker.domain.model.HabitType
+import com.example.habit_tracker.domain.model.LevelUpEvent
 import com.example.habit_tracker.domain.model.Quest
 import com.example.habit_tracker.domain.model.UserPreferences
 import kotlinx.coroutines.CoroutineDispatcher
@@ -86,6 +87,17 @@ class QuestsViewModel(
             weekStartDay = prefs.weekStartDay
         )
 
+        val pendingLevelUp = if (record.pendingLevelUpTo > record.pendingLevelUpFrom && record.pendingLevelUpFrom > 0) {
+            LevelUpEvent(
+                oldLevel = record.pendingLevelUpFrom,
+                newLevel = record.pendingLevelUpTo,
+                newRankTitle = RankCalculator.titleForLevel(record.pendingLevelUpTo),
+                unlockedRewards = RankCalculator.unlocksBetween(record.pendingLevelUpFrom, record.pendingLevelUpTo)
+            )
+        } else {
+            null
+        }
+
         QuestsUiState(
             rank = rank,
             streakShields = record.streakShields,
@@ -95,6 +107,9 @@ class QuestsViewModel(
             shieldCandidates = shieldCandidates,
             pendingAutoClaimMessage = record.pendingAutoClaimMessage,
             questsCompletedCount = record.questsCompletedCount,
+            weekStartDay = prefs.weekStartDay,
+            pendingLevelUp = pendingLevelUp,
+            completedQuestHistory = record.completedQuestHistory,
             isLoading = false
         )
     }
@@ -107,7 +122,19 @@ class QuestsViewModel(
 
     fun claimQuest(quest: Quest) {
         viewModelScope.launch {
-            gamificationRepository.claimQuest(quest.id, quest.xpReward)
+            gamificationRepository.claimQuest(
+                questId = quest.id,
+                xpReward = quest.xpReward,
+                title = quest.title,
+                period = quest.period,
+                completedDate = today.toString()
+            )
+        }
+    }
+
+    fun dismissLevelUp() {
+        viewModelScope.launch {
+            gamificationRepository.dismissLevelUpEvent()
         }
     }
 

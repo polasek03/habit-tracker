@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.habit_tracker.domain.logic.QuestEngine
 import com.example.habit_tracker.domain.logic.RankCalculator
+import com.example.habit_tracker.domain.model.CompletedQuestEntry
 import com.example.habit_tracker.domain.model.Habit
 import com.example.habit_tracker.domain.model.HabitLog
 import com.example.habit_tracker.domain.model.Quest
@@ -38,13 +39,17 @@ data class GamificationRecord(
     val savedQuestsJson: String = "",
     val lastDailyKey: String = "",
     val lastWeeklyKey: String = "",
-    val pendingAutoClaimMessage: String = ""
+    val pendingAutoClaimMessage: String = "",
+    val pendingLevelUpFrom: Int = 0,
+    val pendingLevelUpTo: Int = 0,
+    val completedQuestHistory: List<CompletedQuestEntry> = emptyList()
 )
 
 class GamificationRepository(private val context: Context) {
 
     companion object {
         const val MAX_SHIELDS = 3
+        private const val MAX_HISTORY_ENTRIES = 50
     }
 
     private object Keys {
@@ -56,6 +61,9 @@ class GamificationRepository(private val context: Context) {
         val LAST_DAILY_KEY = stringPreferencesKey("last_daily_key")
         val LAST_WEEKLY_KEY = stringPreferencesKey("last_weekly_key")
         val PENDING_AUTO_CLAIM_MESSAGE = stringPreferencesKey("pending_auto_claim_message")
+        val PENDING_LEVEL_UP_FROM = intPreferencesKey("pending_level_up_from")
+        val PENDING_LEVEL_UP_TO = intPreferencesKey("pending_level_up_to")
+        val COMPLETED_QUEST_HISTORY_JSON = stringPreferencesKey("completed_quest_history_json")
     }
 
     val recordFlow: Flow<GamificationRecord> = context.gamificationDataStore.data
@@ -75,7 +83,10 @@ class GamificationRepository(private val context: Context) {
                 savedQuestsJson = prefs[Keys.SAVED_QUESTS_JSON] ?: "",
                 lastDailyKey = prefs[Keys.LAST_DAILY_KEY] ?: "",
                 lastWeeklyKey = prefs[Keys.LAST_WEEKLY_KEY] ?: "",
-                pendingAutoClaimMessage = prefs[Keys.PENDING_AUTO_CLAIM_MESSAGE] ?: ""
+                pendingAutoClaimMessage = prefs[Keys.PENDING_AUTO_CLAIM_MESSAGE] ?: "",
+                pendingLevelUpFrom = prefs[Keys.PENDING_LEVEL_UP_FROM] ?: 0,
+                pendingLevelUpTo = prefs[Keys.PENDING_LEVEL_UP_TO] ?: 0,
+                completedQuestHistory = decodeHistory(prefs[Keys.COMPLETED_QUEST_HISTORY_JSON].orEmpty())
             )
         }
 
@@ -91,16 +102,41 @@ class GamificationRepository(private val context: Context) {
 
             prefs[Keys.TOTAL_XP] = newXp
             prefs[Keys.STREAK_SHIELDS] = (currentShields + shieldsGranted).coerceAtMost(MAX_SHIELDS)
+
+            if (newLevel > oldLevel) {
+                val existingFrom = prefs[Keys.PENDING_LEVEL_UP_FROM] ?: 0
+                prefs[Keys.PENDING_LEVEL_UP_FROM] = if (existingFrom > 0) minOf(existingFrom, oldLevel) else oldLevel
+                prefs[Keys.PENDING_LEVEL_UP_TO] = maxOf(prefs[Keys.PENDING_LEVEL_UP_TO] ?: 0, newLevel)
+            }
         }
     }
 
-    suspend fun claimQuest(questId: String, xpReward: Int) {
+    suspend fun claimQuest(
+        questId: String,
+        xpReward: Int,
+        title: String = "",
+        period: QuestPeriod = QuestPeriod.DAILY,
+        completedDate: String = LocalDate.now().toString()
+    ) {
         context.gamificationDataStore.edit { prefs ->
             val claimed = prefs[Keys.CLAIMED_QUEST_IDS] ?: emptySet()
             if (questId in claimed) return@edit
 
             prefs[Keys.CLAIMED_QUEST_IDS] = claimed + questId
             prefs[Keys.QUESTS_COMPLETED_COUNT] = (prefs[Keys.QUESTS_COMPLETED_COUNT] ?: 0) + 1
+
+            val existingHistory = decodeHistory(prefs[Keys.COMPLETED_QUEST_HISTORY_JSON].orEmpty())
+            val entry = CompletedQuestEntry(
+                id = questId,
+                title = title.ifBlank { "Quest" },
+                period = period,
+                xpReward = xpReward,
+                completedDate = completedDate,
+                wasAutoClaimed = false
+            )
+            prefs[Keys.COMPLETED_QUEST_HISTORY_JSON] = encodeHistory(
+                (listOf(entry) + existingHistory).take(MAX_HISTORY_ENTRIES)
+            )
 
             if (xpReward > 0) {
                 val oldXp = prefs[Keys.TOTAL_XP] ?: 0
@@ -112,6 +148,12 @@ class GamificationRepository(private val context: Context) {
 
                 prefs[Keys.TOTAL_XP] = newXp
                 prefs[Keys.STREAK_SHIELDS] = (currentShields + shieldsGranted).coerceAtMost(MAX_SHIELDS)
+
+                if (newLevel > oldLevel) {
+                    val existingFrom = prefs[Keys.PENDING_LEVEL_UP_FROM] ?: 0
+                    prefs[Keys.PENDING_LEVEL_UP_FROM] = if (existingFrom > 0) minOf(existingFrom, oldLevel) else oldLevel
+                    prefs[Keys.PENDING_LEVEL_UP_TO] = maxOf(prefs[Keys.PENDING_LEVEL_UP_TO] ?: 0, newLevel)
+                }
             }
         }
     }
@@ -153,6 +195,7 @@ class GamificationRepository(private val context: Context) {
             if ((dailyRolledOver || weeklyRolledOver) && savedQuestsJson.isNotBlank()) {
                 val previousQuests = decodeQuests(savedQuestsJson)
                 val claimedIds = (prefs[Keys.CLAIMED_QUEST_IDS] ?: emptySet()).toMutableSet()
+                val autoClaimedEntries = mutableListOf<CompletedQuestEntry>()
                 var autoClaimedCount = 0
                 var autoClaimedXp = 0
 
@@ -181,6 +224,16 @@ class GamificationRepository(private val context: Context) {
                         claimedIds.add(quest.id)
                         autoClaimedCount++
                         autoClaimedXp += quest.xpReward
+                        autoClaimedEntries.add(
+                            CompletedQuestEntry(
+                                id = quest.id,
+                                title = quest.title.ifBlank { "Quest" },
+                                period = quest.period,
+                                xpReward = quest.xpReward,
+                                completedDate = evalDate.toString(),
+                                wasAutoClaimed = true
+                            )
+                        )
                     }
                 }
 
@@ -200,6 +253,19 @@ class GamificationRepository(private val context: Context) {
                         (currentShields + shieldsGranted).coerceAtMost(MAX_SHIELDS)
                     prefs[Keys.PENDING_AUTO_CLAIM_MESSAGE] =
                         "Auto-claimed $autoClaimedCount quest(s) (+$autoClaimedXp XP)!"
+
+                    val existingHistory = decodeHistory(prefs[Keys.COMPLETED_QUEST_HISTORY_JSON].orEmpty())
+                    prefs[Keys.COMPLETED_QUEST_HISTORY_JSON] = encodeHistory(
+                        (autoClaimedEntries + existingHistory).take(MAX_HISTORY_ENTRIES)
+                    )
+
+                    if (newLevel > oldLevel) {
+                        val existingFrom = prefs[Keys.PENDING_LEVEL_UP_FROM] ?: 0
+                        prefs[Keys.PENDING_LEVEL_UP_FROM] =
+                            if (existingFrom > 0) minOf(existingFrom, oldLevel) else oldLevel
+                        prefs[Keys.PENDING_LEVEL_UP_TO] =
+                            maxOf(prefs[Keys.PENDING_LEVEL_UP_TO] ?: 0, newLevel)
+                    }
                 }
             }
 
@@ -214,6 +280,52 @@ class GamificationRepository(private val context: Context) {
             prefs[Keys.PENDING_AUTO_CLAIM_MESSAGE] = ""
         }
     }
+
+    suspend fun dismissLevelUpEvent() {
+        context.gamificationDataStore.edit { prefs ->
+            prefs[Keys.PENDING_LEVEL_UP_FROM] = 0
+            prefs[Keys.PENDING_LEVEL_UP_TO] = 0
+        }
+    }
+
+    private fun encodeHistory(entries: List<CompletedQuestEntry>): String {
+        val array = JSONArray()
+        entries.forEach { entry ->
+            val obj = JSONObject().apply {
+                put("id", entry.id)
+                put("title", entry.title)
+                put("period", entry.period.name)
+                put("xpReward", entry.xpReward)
+                put("completedDate", entry.completedDate)
+                put("wasAutoClaimed", entry.wasAutoClaimed)
+            }
+            array.put(obj)
+        }
+        return array.toString()
+    }
+
+    private fun decodeHistory(json: String): List<CompletedQuestEntry> = runCatching {
+        if (json.isBlank()) return@runCatching emptyList()
+        val array = JSONArray(json)
+        buildList {
+            for (i in 0 until array.length()) {
+                val obj = array.optJSONObject(i) ?: continue
+                val period = runCatching { QuestPeriod.valueOf(obj.getString("period")) }.getOrNull()
+                    ?: continue
+
+                add(
+                    CompletedQuestEntry(
+                        id = obj.getString("id"),
+                        title = obj.optString("title", "Quest"),
+                        period = period,
+                        xpReward = obj.optInt("xpReward", 0),
+                        completedDate = obj.optString("completedDate", ""),
+                        wasAutoClaimed = obj.optBoolean("wasAutoClaimed", false)
+                    )
+                )
+            }
+        }
+    }.getOrDefault(emptyList())
 
     private fun encodeQuests(quests: List<Quest>): String {
         val array = JSONArray()

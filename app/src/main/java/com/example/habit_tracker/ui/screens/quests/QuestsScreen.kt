@@ -23,8 +23,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -36,7 +38,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,18 +60,44 @@ import com.example.habit_tracker.domain.model.Quest
 import com.example.habit_tracker.domain.model.QuestPeriod
 import com.example.habit_tracker.domain.model.RankInfo
 import com.example.habit_tracker.domain.model.TrophyBadge
+import com.example.habit_tracker.ui.screens.quests.components.RankProgressionSheet
 import com.example.habit_tracker.ui.theme.HabitIcons
 import com.example.habit_tracker.ui.theme.HabitSurfaceCard
+import kotlinx.coroutines.delay
+import java.time.DayOfWeek
+import java.time.Duration
+import java.time.LocalDateTime
+import java.time.temporal.TemporalAdjusters
 
 private val ShieldAmber = Color(0xFFF59E0B)
 
 @Composable
 fun QuestsScreen(
     viewModel: QuestsViewModel,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    openProgressionInitially: Boolean = false,
+    onProgressionOpened: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val haptic = LocalHapticFeedback.current
+    var showProgressionSheet by remember { mutableStateOf(false) }
+
+    LaunchedEffect(openProgressionInitially) {
+        if (openProgressionInitially) {
+            showProgressionSheet = true
+            onProgressionOpened()
+        }
+    }
+
+    val now by produceState(initialValue = LocalDateTime.now()) {
+        while (true) {
+            val current = LocalDateTime.now()
+            value = current
+            val toDailyReset = Duration.between(current, current.toLocalDate().plusDays(1).atStartOfDay())
+            val intervalMs = if (toDailyReset.toMinutes() < 60) 1_000L else 30_000L
+            delay(intervalMs)
+        }
+    }
 
     if (uiState.isLoading) {
         Box(
@@ -97,7 +130,8 @@ fun QuestsScreen(
             RankProgressCard(
                 rank = uiState.rank,
                 streakShields = uiState.streakShields,
-                maxShields = uiState.maxShields
+                maxShields = uiState.maxShields,
+                onClick = { showProgressionSheet = true }
             )
         }
 
@@ -130,6 +164,7 @@ fun QuestsScreen(
             ) { quest ->
                 QuestCard(
                     quest = quest,
+                    resetCountdown = formatResetCountdown(quest.period, now, uiState.weekStartDay),
                     onClaimClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         viewModel.claimQuest(quest)
@@ -202,6 +237,14 @@ fun QuestsScreen(
             }
         }
     }
+
+    if (showProgressionSheet) {
+        RankProgressionSheet(
+            rank = uiState.rank,
+            completedHistory = uiState.completedQuestHistory,
+            onDismiss = { showProgressionSheet = false }
+        )
+    }
 }
 
 @Composable
@@ -255,7 +298,8 @@ private fun AutoClaimBanner(
 private fun RankProgressCard(
     rank: RankInfo,
     streakShields: Int,
-    maxShields: Int
+    maxShields: Int,
+    onClick: () -> Unit
 ) {
     val targetFraction = (rank.xpIntoLevel.toFloat() / rank.xpForNextLevel.coerceAtLeast(1).toFloat())
         .coerceIn(0f, 1f)
@@ -265,7 +309,10 @@ private fun RankProgressCard(
         label = "xp_progress"
     )
 
-    HabitSurfaceCard(modifier = Modifier.fillMaxWidth()) {
+    HabitSurfaceCard(
+        modifier = Modifier.fillMaxWidth(),
+        onClick = onClick
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -351,11 +398,34 @@ private fun RankProgressCard(
                     strokeCap = StrokeCap.Round,
                     trackColor = MaterialTheme.colorScheme.surfaceVariant
                 )
-                Text(
-                    text = "${rank.xpIntoLevel} / ${rank.xpForNextLevel} XP to Lv. ${rank.level + 1}",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "${rank.xpIntoLevel} / ${rank.xpForNextLevel} XP to Lv. ${rank.level + 1}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = "Reward path",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Icon(
+                            imageVector = Icons.Rounded.ChevronRight,
+                            contentDescription = "Open reward path",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
             }
 
             rank.nextUnlock?.let { unlock ->
@@ -415,6 +485,7 @@ private fun SectionHeader(
 @Composable
 private fun QuestCard(
     quest: Quest,
+    resetCountdown: String,
     onClaimClick: () -> Unit
 ) {
     val displayedProgress = quest.progress.coerceAtMost(quest.target)
@@ -456,17 +527,41 @@ private fun QuestCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = periodContainer
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(
-                        text = periodLabel,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = periodContent,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                    )
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = periodContainer
+                    ) {
+                        Text(
+                            text = periodLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = periodContent,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Schedule,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Text(
+                            text = "Resets in $resetCountdown",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
 
                 Surface(
@@ -690,6 +785,42 @@ private fun TrophyTile(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
+        }
+    }
+}
+
+private fun formatResetCountdown(
+    period: QuestPeriod,
+    now: LocalDateTime,
+    weekStartDay: DayOfWeek
+): String {
+    val resetAt = when (period) {
+        QuestPeriod.DAILY -> now.toLocalDate().plusDays(1).atStartOfDay()
+        QuestPeriod.WEEKLY,
+        QuestPeriod.CHALLENGE -> now.toLocalDate().with(TemporalAdjusters.next(weekStartDay)).atStartOfDay()
+    }
+    val duration = Duration.between(now, resetAt)
+    val totalSeconds = duration.seconds.coerceAtLeast(0L)
+    val days = totalSeconds / 86_400L
+    val hours = (totalSeconds % 86_400L) / 3_600L
+    val minutes = (totalSeconds % 3_600L) / 60L
+    val seconds = totalSeconds % 60L
+
+    return when (period) {
+        QuestPeriod.DAILY -> {
+            if (totalSeconds < 3_600L) {
+                "${minutes}m ${seconds}s"
+            } else {
+                "${hours}h ${minutes}m"
+            }
+        }
+        QuestPeriod.WEEKLY,
+        QuestPeriod.CHALLENGE -> {
+            if (totalSeconds < 86_400L) {
+                "${hours}h ${minutes}m"
+            } else {
+                "${days}d ${hours}h"
+            }
         }
     }
 }

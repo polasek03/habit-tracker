@@ -59,4 +59,12 @@ object RankCalculator {
         if (newLevel <= oldLevel) return 0
         return unlocks.count { it.grantsShield && it.level in (oldLevel + 1)..newLevel }
     }
+
+    fun unlocksBetween(oldLevel: Int, newLevel: Int): List<RankUnlock> =
+        if (newLevel <= oldLevel) emptyList() else unlocks.filter { it.level in (oldLevel + 1)..newLevel }
+
+    fun unlockForLevel(level: Int): RankUnlock? = unlocks.firstOrNull { it.level == level }
+
+    fun totalXpToReachLevel(level: Int): Int =
+        (1 until level.coerceAtLeast(1)).sumOf { lvl -> xpRequiredForLevel(lvl) }
 }

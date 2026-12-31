@@ -75,3 +75,21 @@ data class AutoClaimResult(
     val totalXpAwarded: Int,
     val message: String
 )
+
+@Immutable
+data class LevelUpEvent(
+    val oldLevel: Int,
+    val newLevel: Int,
+    val newRankTitle: String,
+    val unlockedRewards: List<RankUnlock>
+)
+
+@Immutable
+data class CompletedQuestEntry(
+    val id: String,
+    val title: String,
+    val period: QuestPeriod,
+    val xpReward: Int,
+    val completedDate: String,
+    val wasAutoClaimed: Boolean = false
+)

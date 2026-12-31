@@ -112,6 +112,38 @@ class QuestEngineTest {
         assertEquals(0, RankCalculator.shieldsGrantedBetween(5, 3))
     }
 
+    @Test
+    fun `unlocksBetween returns rewards strictly after oldLevel up to newLevel`() {
+        assertTrue(RankCalculator.unlocksBetween(2, 2).isEmpty())
+        assertTrue(RankCalculator.unlocksBetween(5, 3).isEmpty())
+
+        val single = RankCalculator.unlocksBetween(1, 2)
+        assertEquals(listOf(2), single.map { it.level })
+        assertEquals("Cyber Neon Theme", single.first().title)
+
+        val multi = RankCalculator.unlocksBetween(1, 4)
+        assertEquals(listOf(2, 3, 4), multi.map { it.level })
+        assertEquals(1, multi.count { it.grantsShield })
+    }
+
+    @Test
+    fun `unlockForLevel returns matching unlock or null`() {
+        assertNull(RankCalculator.unlockForLevel(1))
+        assertEquals("Cyber Neon Theme", RankCalculator.unlockForLevel(2)?.title)
+        assertEquals(true, RankCalculator.unlockForLevel(3)?.grantsShield)
+        assertNull(RankCalculator.unlockForLevel(9))
+        assertEquals("+1 Streak Shield", RankCalculator.unlockForLevel(10)?.title)
+    }
+
+    @Test
+    fun `totalXpToReachLevel returns cumulative xp thresholds`() {
+        assertEquals(0, RankCalculator.totalXpToReachLevel(0))
+        assertEquals(0, RankCalculator.totalXpToReachLevel(1))
+        assertEquals(100, RankCalculator.totalXpToReachLevel(2))
+        assertEquals(250, RankCalculator.totalXpToReachLevel(3))
+        assertEquals(450, RankCalculator.totalXpToReachLevel(4))
+    }
+
     // --- QuestEngine.generateActiveQuests & evaluateQuestProgress ---
 
     @Test

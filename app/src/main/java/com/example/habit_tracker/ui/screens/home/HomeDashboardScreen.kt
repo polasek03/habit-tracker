@@ -69,6 +69,7 @@ import com.example.habit_tracker.ui.screens.home.components.FloatingViewSwitcher
 import com.example.habit_tracker.ui.screens.home.components.HomeTopBar
 import com.example.habit_tracker.ui.screens.quests.QuestsScreen
 import com.example.habit_tracker.ui.screens.quests.QuestsViewModel
+import com.example.habit_tracker.ui.screens.quests.components.LevelUpDialog
 import com.example.habit_tracker.ui.screens.stats.HabitHeatmapStats
 import com.example.habit_tracker.ui.screens.stats.components.HabitCalendarSheet
 import com.example.habit_tracker.ui.screens.stats.components.HabitHeatmapCard
@@ -100,6 +101,7 @@ fun HomeDashboardScreen(
     }
 
     var isReorderMode by remember { mutableStateOf(false) }
+    var openProgressionOnQuests by remember { mutableStateOf(false) }
     var showAddEditSheet by remember { mutableStateOf(false) }
     var editingHabit by remember { mutableStateOf<Habit?>(null) }
     var calendarHabitId by remember { mutableStateOf<Long?>(null) }
@@ -578,7 +580,11 @@ fun HomeDashboardScreen(
 
                         DashboardViewMode.QUESTS -> {
                             questsViewModel?.let { vm ->
-                                QuestsScreen(viewModel = vm)
+                                QuestsScreen(
+                                    viewModel = vm,
+                                    openProgressionInitially = openProgressionOnQuests,
+                                    onProgressionOpened = { openProgressionOnQuests = false }
+                                )
                             }
                         }
                     }
@@ -702,6 +708,20 @@ fun HomeDashboardScreen(
             onSave = { note ->
                 viewModel.saveHabitNote(item.habit.id, date, note)
                 noteTarget = null
+            }
+        )
+    }
+
+    val pendingLevelUp = questsUiState?.pendingLevelUp
+    if (uiState.gamificationEnabled && pendingLevelUp != null) {
+        LevelUpDialog(
+            event = pendingLevelUp,
+            nextUnlock = questsUiState.rank.nextUnlock,
+            onDismiss = { questsViewModel?.dismissLevelUp() },
+            onViewPath = {
+                questsViewModel?.dismissLevelUp()
+                viewModel.setViewMode(DashboardViewMode.QUESTS)
+                openProgressionOnQuests = true
             }
         )
     }
