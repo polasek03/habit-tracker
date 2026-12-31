@@ -268,4 +268,64 @@ class StreakCalculatorTest {
 
         assertEquals(StreakStats(currentStreak = 1, longestStreak = 3), stats)
     }
+
+    @Test
+    fun `calculateQuitStreaks clean every day since createdAt counts inclusive days`() {
+        val createdAt = LocalDate.of(2026, 12, 20)
+        val today = LocalDate.of(2026, 12, 24) // 5 days inclusive: 20, 21, 22, 23, 24
+
+        val stats = StreakCalculator.calculateQuitStreaks(
+            createdAt = createdAt,
+            slipDates = emptySet(),
+            today = today
+        )
+
+        assertEquals(StreakStats(currentStreak = 5, longestStreak = 5), stats)
+    }
+
+    @Test
+    fun `calculateQuitStreaks earlier slip resets currentStreak while preserving longestStreak`() {
+        val createdAt = LocalDate.of(2026, 12, 10)
+        val today = LocalDate.of(2026, 12, 20)
+        // Dec 10..15 = 6 clean days, Dec 16 = slip, Dec 17..20 = 4 clean days
+        val slipDates = setOf(LocalDate.of(2026, 12, 16))
+
+        val stats = StreakCalculator.calculateQuitStreaks(
+            createdAt = createdAt,
+            slipDates = slipDates,
+            today = today
+        )
+
+        assertEquals(StreakStats(currentStreak = 4, longestStreak = 6), stats)
+    }
+
+    @Test
+    fun `calculateQuitStreaks slip today sets currentStreak to zero and retains earlier run`() {
+        val createdAt = LocalDate.of(2026, 12, 15)
+        val today = LocalDate.of(2026, 12, 20)
+        // Dec 15..19 = 5 clean days, Dec 20 (today) = slip
+        val slipDates = setOf(today)
+
+        val stats = StreakCalculator.calculateQuitStreaks(
+            createdAt = createdAt,
+            slipDates = slipDates,
+            today = today
+        )
+
+        assertEquals(StreakStats(currentStreak = 0, longestStreak = 5), stats)
+    }
+
+    @Test
+    fun `calculateQuitStreaks createdAt after today returns zero streaks`() {
+        val today = LocalDate.of(2026, 12, 24)
+        val createdAt = today.plusDays(1)
+
+        val stats = StreakCalculator.calculateQuitStreaks(
+            createdAt = createdAt,
+            slipDates = emptySet(),
+            today = today
+        )
+
+        assertEquals(StreakStats(currentStreak = 0, longestStreak = 0), stats)
+    }
 }
