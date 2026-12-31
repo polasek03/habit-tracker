@@ -3,6 +3,7 @@ package com.example.habit_tracker.ui.screens.home
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.example.habit_tracker.data.preferences.GamificationRepository
 import com.example.habit_tracker.data.preferences.UserPreferencesRepository
 import com.example.habit_tracker.data.reminder.NoOpReminderScheduler
 import com.example.habit_tracker.data.reminder.ReminderScheduler
@@ -34,6 +35,7 @@ class HomeDashboardViewModel(
     private val habitRepository: HabitRepository,
     private val userPreferencesRepository: UserPreferencesRepository,
     private val reminderScheduler: ReminderScheduler = NoOpReminderScheduler,
+    private val gamificationRepository: GamificationRepository? = null,
     private val todayProvider: () -> LocalDate = { LocalDate.now() },
     private val computationDispatcher: CoroutineDispatcher = Dispatchers.Default
 ) : ViewModel() {
@@ -172,7 +174,8 @@ class HomeDashboardViewModel(
             sortMode = prefs.habitSortMode,
             habits = displayItems,
             customOrderedHabits = customOrderedItems,
-            isLoading = false
+            isLoading = false,
+            gamificationEnabled = prefs.gamificationEnabled
         )
     }
         .flowOn(computationDispatcher)
@@ -191,10 +194,26 @@ class HomeDashboardViewModel(
     fun toggleHabitOnDate(habit: Habit, date: LocalDate) {
         if (date.isAfter(today)) return
         viewModelScope.launch {
+            val awardXp = uiState.value.gamificationEnabled
             when (habit.type) {
-                HabitType.MEASURABLE -> habitRepository.adjustHabitProgress(habit.id, date, 1.0, habit.targetValue)
-                HabitType.QUIT -> habitRepository.cycleQuitDayState(habit.id, date)
-                else -> habitRepository.toggleHabitCompletion(habit.id, date)
+                HabitType.MEASURABLE -> {
+                    habitRepository.adjustHabitProgress(habit.id, date, 1.0, habit.targetValue)
+                    if (awardXp) {
+                        gamificationRepository?.addXp(5)
+                    }
+                }
+                HabitType.QUIT -> {
+                    val newState = habitRepository.cycleQuitDayState(habit.id, date)
+                    if (newState == QuitDayState.RESISTED && awardXp) {
+                        gamificationRepository?.addXp(15)
+                    }
+                }
+                else -> {
+                    val completed = habitRepository.toggleHabitCompletion(habit.id, date)
+                    if (completed && awardXp) {
+                        gamificationRepository?.addXp(10)
+                    }
+                }
             }
         }
     }
@@ -202,7 +221,16 @@ class HomeDashboardViewModel(
     fun toggleHabitSubtask(habit: Habit, date: LocalDate, subtaskIndex: Int) {
         if (date.isAfter(today)) return
         viewModelScope.launch {
+            val currentMask = uiState.value.habits
+                .firstOrNull { it.habit.id == habit.id }
+                ?.subtaskMasksByDate
+                ?.get(date) ?: 0
+            val wasChecked = subtaskIndex in habit.subtasks.indices &&
+                (currentMask and (1 shl subtaskIndex)) != 0
             habitRepository.toggleHabitSubtask(habit.id, date, subtaskIndex, habit.subtasks.size)
+            if (subtaskIndex in habit.subtasks.indices && !wasChecked && uiState.value.gamificationEnabled) {
+                gamificationRepository?.addXp(8)
+            }
         }
     }
 
@@ -216,6 +244,9 @@ class HomeDashboardViewModel(
     fun adjustHabitProgress(habit: Habit, delta: Double) {
         viewModelScope.launch {
             habitRepository.adjustHabitProgress(habit.id, today, delta, habit.targetValue)
+            if (delta > 0 && uiState.value.gamificationEnabled) {
+                gamificationRepository?.addXp(5)
+            }
         }
     }
 
@@ -326,7 +357,8 @@ class HomeDashboardViewModel(
         fun factory(
             habitRepository: HabitRepository,
             userPreferencesRepository: UserPreferencesRepository,
-            reminderScheduler: ReminderScheduler = NoOpReminderScheduler
+            reminderScheduler: ReminderScheduler = NoOpReminderScheduler,
+            gamificationRepository: GamificationRepository? = null
         ): ViewModelProvider.Factory =
             object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
@@ -334,7 +366,8 @@ class HomeDashboardViewModel(
                     return HomeDashboardViewModel(
                         habitRepository = habitRepository,
                         userPreferencesRepository = userPreferencesRepository,
-                        reminderScheduler = reminderScheduler
+                        reminderScheduler = reminderScheduler,
+                        gamificationRepository = gamificationRepository
                     ) as T
                 }
             }

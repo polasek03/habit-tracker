@@ -18,6 +18,7 @@ import com.example.habit_tracker.ui.screens.detail.HabitDetailScreen
 import com.example.habit_tracker.ui.screens.detail.HabitDetailViewModel
 import com.example.habit_tracker.ui.screens.home.HomeDashboardScreen
 import com.example.habit_tracker.ui.screens.home.HomeDashboardViewModel
+import com.example.habit_tracker.ui.screens.quests.QuestsViewModel
 import com.example.habit_tracker.ui.screens.settings.SettingsScreen
 import com.example.habit_tracker.ui.screens.settings.SettingsViewModel
 import com.example.habit_tracker.ui.screens.stats.StatsScreen
@@ -46,11 +47,20 @@ fun HabitTrackerApp(
                     factory = HomeDashboardViewModel.factory(
                         habitRepository = appContainer.habitRepository,
                         userPreferencesRepository = appContainer.userPreferencesRepository,
-                        reminderScheduler = appContainer.reminderScheduler
+                        reminderScheduler = appContainer.reminderScheduler,
+                        gamificationRepository = appContainer.gamificationRepository
+                    )
+                )
+                val questsViewModel: QuestsViewModel = viewModel(
+                    factory = QuestsViewModel.factory(
+                        habitRepository = appContainer.habitRepository,
+                        gamificationRepository = appContainer.gamificationRepository,
+                        userPreferencesRepository = appContainer.userPreferencesRepository
                     )
                 )
                 HomeDashboardScreen(
                     viewModel = homeViewModel,
+                    questsViewModel = questsViewModel,
                     onNavigateToSettings = { navController.navigate("settings") },
                     onNavigateToAnalytics = { navController.navigate("analytics") },
                     onNavigateToDetail = { id -> navController.navigate("habit_detail/$id") }
@@ -77,7 +87,8 @@ fun HabitTrackerApp(
                             appContainer.reminderScheduler
                         ),
                         habitRepository = appContainer.habitRepository,
-                        reminderScheduler = appContainer.reminderScheduler
+                        reminderScheduler = appContainer.reminderScheduler,
+                        gamificationRepository = appContainer.gamificationRepository
                     )
                 )
                 SettingsScreen(

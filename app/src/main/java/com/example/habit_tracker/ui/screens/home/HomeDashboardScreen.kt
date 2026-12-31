@@ -19,10 +19,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -44,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -63,6 +67,8 @@ import com.example.habit_tracker.ui.components.HabitValueDialog
 import com.example.habit_tracker.ui.screens.home.components.FiveDayMatrixCard
 import com.example.habit_tracker.ui.screens.home.components.FloatingViewSwitcher
 import com.example.habit_tracker.ui.screens.home.components.HomeTopBar
+import com.example.habit_tracker.ui.screens.quests.QuestsScreen
+import com.example.habit_tracker.ui.screens.quests.QuestsViewModel
 import com.example.habit_tracker.ui.screens.stats.HabitHeatmapStats
 import com.example.habit_tracker.ui.screens.stats.components.HabitCalendarSheet
 import com.example.habit_tracker.ui.screens.stats.components.HabitHeatmapCard
@@ -79,9 +85,19 @@ fun HomeDashboardScreen(
     onNavigateToSettings: () -> Unit,
     onNavigateToAnalytics: () -> Unit,
     onNavigateToDetail: (Long) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    questsViewModel: QuestsViewModel? = null
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val questsUiState = questsViewModel?.let { vm ->
+        val state by vm.uiState.collectAsStateWithLifecycle()
+        state
+    }
+    val effectiveViewMode = if (!uiState.gamificationEnabled && uiState.viewMode == DashboardViewMode.QUESTS) {
+        DashboardViewMode.FIVE_DAY_MATRIX
+    } else {
+        uiState.viewMode
+    }
 
     var isReorderMode by remember { mutableStateOf(false) }
     var showAddEditSheet by remember { mutableStateOf(false) }
@@ -140,7 +156,7 @@ fun HomeDashboardScreen(
             },
             topBar = {
                 HomeTopBar(
-                    showReorder = canReorder,
+                    showReorder = canReorder && effectiveViewMode != DashboardViewMode.QUESTS,
                     isReorderMode = isReorderMode,
                     onSettingsClick = onNavigateToSettings,
                     onToggleReorder = { isReorderMode = !isReorderMode },
@@ -152,11 +168,55 @@ fun HomeDashboardScreen(
                 )
             }
         ) { innerPadding ->
-            if (!uiState.isLoading && uiState.habits.isEmpty()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+            ) {
+                val pendingAutoClaimMessage = questsUiState?.pendingAutoClaimMessage
+                if (uiState.gamificationEnabled && !pendingAutoClaimMessage.isNullOrBlank()) {
+                    HabitSurfaceCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        shape = RoundedCornerShape(16.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.EmojiEvents,
+                                contentDescription = null,
+                                tint = Color(0xFFF59E0B),
+                                modifier = Modifier.size(24.dp)
+                            )
+                            Text(
+                                text = pendingAutoClaimMessage,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f)
+                            )
+                            IconButton(
+                                onClick = { questsViewModel?.dismissAutoClaimBanner() }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = "Dismiss",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (!uiState.isLoading && uiState.habits.isEmpty()) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(innerPadding)
                         .padding(horizontal = 24.dp),
                     contentAlignment = Alignment.Center
                 ) {
@@ -204,8 +264,7 @@ fun HomeDashboardScreen(
             } else if (isReorderMode) {
                 LazyColumn(
                     modifier = Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding),
+                        .fillMaxSize(),
                     contentPadding = PaddingValues(
                         start = 16.dp,
                         end = 16.dp,
@@ -301,10 +360,9 @@ fun HomeDashboardScreen(
                 }
             } else {
                 Crossfade(
-                    targetState = uiState.viewMode,
+                    targetState = effectiveViewMode,
                     modifier = Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding),
+                        .fillMaxSize(),
                     label = "dashboardViewMode"
                 ) { mode ->
                     when (mode) {
@@ -517,18 +575,26 @@ fun HomeDashboardScreen(
                                 }
                             }
                         }
+
+                        DashboardViewMode.QUESTS -> {
+                            questsViewModel?.let { vm ->
+                                QuestsScreen(viewModel = vm)
+                            }
+                        }
                     }
                 }
+            }
             }
         }
 
         if (!isReorderMode) {
             FloatingViewSwitcher(
-                selectedMode = uiState.viewMode,
+                selectedMode = effectiveViewMode,
                 onSelectMode = { mode ->
                     isReorderMode = false
                     viewModel.setViewMode(mode)
                 },
+                showQuestsTab = uiState.gamificationEnabled,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()

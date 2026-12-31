@@ -24,6 +24,7 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.Inventory2
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -77,6 +78,7 @@ fun SettingsScreen(
     modifier: Modifier = Modifier
 ) {
     val preferences by viewModel.preferences.collectAsStateWithLifecycle()
+    val currentLevel by viewModel.currentLevel.collectAsStateWithLifecycle()
     val archivedHabits by viewModel.archivedHabits.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
@@ -229,17 +231,35 @@ fun SettingsScreen(
                 ) {
                     ThemePreset.entries.forEach { preset ->
                         val previewColor = paletteFor(preset).previewColor
+                        val isLocked = preferences.gamificationEnabled && preset.requiredLevel > currentLevel
                         FilterChip(
                             selected = preferences.themePreset == preset,
+                            enabled = !isLocked,
                             onClick = { viewModel.setThemePreset(preset) },
-                            label = { Text(text = preset.label) },
-                            leadingIcon = {
-                                Box(
-                                    modifier = Modifier
-                                        .size(12.dp)
-                                        .clip(CircleShape)
-                                        .background(previewColor)
+                            label = {
+                                Text(
+                                    text = if (isLocked) {
+                                        "${preset.label} · Lv. ${preset.requiredLevel}"
+                                    } else {
+                                        preset.label
+                                    }
                                 )
+                            },
+                            leadingIcon = {
+                                if (isLocked) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Lock,
+                                        contentDescription = "Locked",
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                } else {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(12.dp)
+                                            .clip(CircleShape)
+                                            .background(previewColor)
+                                    )
+                                }
                             }
                         )
                     }
@@ -279,14 +299,32 @@ fun SettingsScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     HeatmapCellShape.entries.forEachIndexed { index, shape ->
+                        val isLocked = preferences.gamificationEnabled && shape.requiredLevel > currentLevel
                         SegmentedButton(
                             shape = SegmentedButtonDefaults.itemShape(
                                 index = index,
                                 count = HeatmapCellShape.entries.size
                             ),
                             selected = preferences.heatmapCellShape == shape,
+                            enabled = !isLocked,
                             onClick = { viewModel.setHeatmapCellShape(shape) },
-                            label = { Text(text = shape.label) }
+                            label = {
+                                if (isLocked) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Lock,
+                                            contentDescription = "Locked",
+                                            modifier = Modifier.size(12.dp)
+                                        )
+                                        Text(text = "Lv. ${shape.requiredLevel}", maxLines = 1)
+                                    }
+                                } else {
+                                    Text(text = shape.label, maxLines = 1)
+                                }
+                            }
                         )
                     }
                 }
@@ -385,6 +423,37 @@ fun SettingsScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { viewModel.setGamificationEnabled(!preferences.gamificationEnabled) }
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = "Quests & Gamification",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "XP, adaptive quests, streak shields & unlockables",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = preferences.gamificationEnabled,
+                        onCheckedChange = { viewModel.setGamificationEnabled(it) }
+                    )
+                }
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                 ActionRow(
                     title = "Archived Habits",
