@@ -2,6 +2,7 @@ package com.example.habit_tracker.data.preferences
 
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
@@ -64,6 +65,7 @@ class GamificationRepository(private val context: Context) {
         val PENDING_LEVEL_UP_FROM = intPreferencesKey("pending_level_up_from")
         val PENDING_LEVEL_UP_TO = intPreferencesKey("pending_level_up_to")
         val COMPLETED_QUEST_HISTORY_JSON = stringPreferencesKey("completed_quest_history_json")
+        val AWARDED_XP_KEYS = stringSetPreferencesKey("awarded_xp_keys")
     }
 
     val recordFlow: Flow<GamificationRecord> = context.gamificationDataStore.data
@@ -90,24 +92,72 @@ class GamificationRepository(private val context: Context) {
             )
         }
 
+    private fun applyXpGain(prefs: MutablePreferences, delta: Int) {
+        if (delta <= 0) return
+        val oldXp = prefs[Keys.TOTAL_XP] ?: 0
+        val newXp = oldXp + delta
+        val oldLevel = RankCalculator.calculateRank(oldXp).level
+        val newLevel = RankCalculator.calculateRank(newXp).level
+        val shieldsGranted = RankCalculator.shieldsGrantedBetween(oldLevel, newLevel)
+        val currentShields = prefs[Keys.STREAK_SHIELDS] ?: 1
+
+        prefs[Keys.TOTAL_XP] = newXp
+        prefs[Keys.STREAK_SHIELDS] = (currentShields + shieldsGranted).coerceAtMost(MAX_SHIELDS)
+        if (newLevel > oldLevel) {
+            val existingFrom = prefs[Keys.PENDING_LEVEL_UP_FROM] ?: 0
+            prefs[Keys.PENDING_LEVEL_UP_FROM] = if (existingFrom > 0) minOf(existingFrom, oldLevel) else oldLevel
+            prefs[Keys.PENDING_LEVEL_UP_TO] = maxOf(prefs[Keys.PENDING_LEVEL_UP_TO] ?: 0, newLevel)
+        }
+    }
+
     suspend fun addXp(delta: Int) {
         if (delta <= 0) return
         context.gamificationDataStore.edit { prefs ->
-            val oldXp = prefs[Keys.TOTAL_XP] ?: 0
-            val newXp = oldXp + delta
-            val oldLevel = RankCalculator.calculateRank(oldXp).level
-            val newLevel = RankCalculator.calculateRank(newXp).level
-            val shieldsGranted = RankCalculator.shieldsGrantedBetween(oldLevel, newLevel)
-            val currentShields = prefs[Keys.STREAK_SHIELDS] ?: 1
+            applyXpGain(prefs, delta)
+        }
+    }
 
-            prefs[Keys.TOTAL_XP] = newXp
-            prefs[Keys.STREAK_SHIELDS] = (currentShields + shieldsGranted).coerceAtMost(MAX_SHIELDS)
+    suspend fun addXpOnce(
+        dedupeKey: String,
+        delta: Int,
+        referenceDate: LocalDate = LocalDate.now()
+    ): Boolean {
+        if (delta <= 0 || dedupeKey.isBlank()) return false
+        var awarded = false
+        context.gamificationDataStore.edit { prefs ->
+            val existing = prefs[Keys.AWARDED_XP_KEYS] ?: emptySet()
+            if (dedupeKey in existing) return@edit
+            val cutoff = referenceDate.minusDays(14)
+            val pruned = existing.filter { key ->
+                val datePart = key.substringBefore(':')
+                val parsed = runCatching { LocalDate.parse(datePart) }.getOrNull()
+                parsed == null || !parsed.isBefore(cutoff)
+            }.toSet()
+            prefs[Keys.AWARDED_XP_KEYS] = pruned + dedupeKey
+            applyXpGain(prefs, delta)
+            awarded = true
+        }
+        return awarded
+    }
 
-            if (newLevel > oldLevel) {
-                val existingFrom = prefs[Keys.PENDING_LEVEL_UP_FROM] ?: 0
-                prefs[Keys.PENDING_LEVEL_UP_FROM] = if (existingFrom > 0) minOf(existingFrom, oldLevel) else oldLevel
-                prefs[Keys.PENDING_LEVEL_UP_TO] = maxOf(prefs[Keys.PENDING_LEVEL_UP_TO] ?: 0, newLevel)
-            }
+    suspend fun debugAddNextLevel() {
+        context.gamificationDataStore.edit { prefs ->
+            val rank = RankCalculator.calculateRank(prefs[Keys.TOTAL_XP] ?: 0)
+            applyXpGain(prefs, (rank.xpForNextLevel - rank.xpIntoLevel).coerceAtLeast(1))
+        }
+    }
+
+    suspend fun debugResetProgress() {
+        context.gamificationDataStore.edit { prefs ->
+            prefs[Keys.TOTAL_XP] = 0
+            prefs[Keys.STREAK_SHIELDS] = 1
+            prefs[Keys.QUESTS_COMPLETED_COUNT] = 0
+            prefs[Keys.CLAIMED_QUEST_IDS] = emptySet()
+            prefs[Keys.COMPLETED_QUEST_HISTORY_JSON] = ""
+            prefs[Keys.PENDING_AUTO_CLAIM_MESSAGE] = ""
+            prefs[Keys.PENDING_LEVEL_UP_FROM] = 0
+            prefs[Keys.PENDING_LEVEL_UP_TO] = 0
+            prefs[Keys.AWARDED_XP_KEYS] = emptySet()
         }
     }
 
@@ -138,23 +188,7 @@ class GamificationRepository(private val context: Context) {
                 (listOf(entry) + existingHistory).take(MAX_HISTORY_ENTRIES)
             )
 
-            if (xpReward > 0) {
-                val oldXp = prefs[Keys.TOTAL_XP] ?: 0
-                val newXp = oldXp + xpReward
-                val oldLevel = RankCalculator.calculateRank(oldXp).level
-                val newLevel = RankCalculator.calculateRank(newXp).level
-                val shieldsGranted = RankCalculator.shieldsGrantedBetween(oldLevel, newLevel)
-                val currentShields = prefs[Keys.STREAK_SHIELDS] ?: 1
-
-                prefs[Keys.TOTAL_XP] = newXp
-                prefs[Keys.STREAK_SHIELDS] = (currentShields + shieldsGranted).coerceAtMost(MAX_SHIELDS)
-
-                if (newLevel > oldLevel) {
-                    val existingFrom = prefs[Keys.PENDING_LEVEL_UP_FROM] ?: 0
-                    prefs[Keys.PENDING_LEVEL_UP_FROM] = if (existingFrom > 0) minOf(existingFrom, oldLevel) else oldLevel
-                    prefs[Keys.PENDING_LEVEL_UP_TO] = maxOf(prefs[Keys.PENDING_LEVEL_UP_TO] ?: 0, newLevel)
-                }
-            }
+            applyXpGain(prefs, xpReward)
         }
     }
 
@@ -238,19 +272,10 @@ class GamificationRepository(private val context: Context) {
                 }
 
                 if (autoClaimedCount > 0) {
-                    val oldXp = prefs[Keys.TOTAL_XP] ?: 0
-                    val newXp = oldXp + autoClaimedXp
-                    val oldLevel = RankCalculator.calculateRank(oldXp).level
-                    val newLevel = RankCalculator.calculateRank(newXp).level
-                    val shieldsGranted = RankCalculator.shieldsGrantedBetween(oldLevel, newLevel)
-                    val currentShields = prefs[Keys.STREAK_SHIELDS] ?: 1
-
                     prefs[Keys.CLAIMED_QUEST_IDS] = claimedIds
                     prefs[Keys.QUESTS_COMPLETED_COUNT] =
                         (prefs[Keys.QUESTS_COMPLETED_COUNT] ?: 0) + autoClaimedCount
-                    prefs[Keys.TOTAL_XP] = newXp
-                    prefs[Keys.STREAK_SHIELDS] =
-                        (currentShields + shieldsGranted).coerceAtMost(MAX_SHIELDS)
+                    applyXpGain(prefs, autoClaimedXp)
                     prefs[Keys.PENDING_AUTO_CLAIM_MESSAGE] =
                         "Auto-claimed $autoClaimedCount quest(s) (+$autoClaimedXp XP)!"
 
@@ -258,14 +283,6 @@ class GamificationRepository(private val context: Context) {
                     prefs[Keys.COMPLETED_QUEST_HISTORY_JSON] = encodeHistory(
                         (autoClaimedEntries + existingHistory).take(MAX_HISTORY_ENTRIES)
                     )
-
-                    if (newLevel > oldLevel) {
-                        val existingFrom = prefs[Keys.PENDING_LEVEL_UP_FROM] ?: 0
-                        prefs[Keys.PENDING_LEVEL_UP_FROM] =
-                            if (existingFrom > 0) minOf(existingFrom, oldLevel) else oldLevel
-                        prefs[Keys.PENDING_LEVEL_UP_TO] =
-                            maxOf(prefs[Keys.PENDING_LEVEL_UP_TO] ?: 0, newLevel)
-                    }
                 }
             }
 

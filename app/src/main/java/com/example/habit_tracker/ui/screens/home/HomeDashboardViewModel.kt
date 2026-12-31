@@ -197,21 +197,29 @@ class HomeDashboardViewModel(
             val awardXp = uiState.value.gamificationEnabled
             when (habit.type) {
                 HabitType.MEASURABLE -> {
+                    val currentValue = uiState.value.habits
+                        .firstOrNull { it.habit.id == habit.id }
+                        ?.valuesByDate
+                        ?.get(date) ?: 0.0
+                    val newValue = currentValue + 1.0
                     habitRepository.adjustHabitProgress(habit.id, date, 1.0, habit.targetValue)
                     if (awardXp) {
-                        gamificationRepository?.addXp(5)
+                        gamificationRepository?.addXpOnce("${date}:habit:${habit.id}:progress", 5, today)
+                        if (newValue >= habit.targetValue) {
+                            gamificationRepository?.addXpOnce("${date}:habit:${habit.id}:target", 5, today)
+                        }
                     }
                 }
                 HabitType.QUIT -> {
                     val newState = habitRepository.cycleQuitDayState(habit.id, date)
                     if (newState == QuitDayState.RESISTED && awardXp) {
-                        gamificationRepository?.addXp(15)
+                        gamificationRepository?.addXpOnce("${date}:quit_resisted:${habit.id}", 15, today)
                     }
                 }
                 else -> {
                     val completed = habitRepository.toggleHabitCompletion(habit.id, date)
                     if (completed && awardXp) {
-                        gamificationRepository?.addXp(10)
+                        gamificationRepository?.addXpOnce("${date}:habit:${habit.id}", 10, today)
                     }
                 }
             }
@@ -229,7 +237,7 @@ class HomeDashboardViewModel(
                 (currentMask and (1 shl subtaskIndex)) != 0
             habitRepository.toggleHabitSubtask(habit.id, date, subtaskIndex, habit.subtasks.size)
             if (subtaskIndex in habit.subtasks.indices && !wasChecked && uiState.value.gamificationEnabled) {
-                gamificationRepository?.addXp(8)
+                gamificationRepository?.addXpOnce("${date}:subtask:${habit.id}:${subtaskIndex}", 8, today)
             }
         }
     }
@@ -243,9 +251,16 @@ class HomeDashboardViewModel(
 
     fun adjustHabitProgress(habit: Habit, delta: Double) {
         viewModelScope.launch {
+            val currentValue = uiState.value.habits
+                .firstOrNull { it.habit.id == habit.id }
+                ?.completedValueToday ?: 0.0
+            val newValue = currentValue + delta
             habitRepository.adjustHabitProgress(habit.id, today, delta, habit.targetValue)
             if (delta > 0 && uiState.value.gamificationEnabled) {
-                gamificationRepository?.addXp(5)
+                gamificationRepository?.addXpOnce("${today}:habit:${habit.id}:progress", 5, today)
+                if (newValue >= habit.targetValue) {
+                    gamificationRepository?.addXpOnce("${today}:habit:${habit.id}:target", 5, today)
+                }
             }
         }
     }

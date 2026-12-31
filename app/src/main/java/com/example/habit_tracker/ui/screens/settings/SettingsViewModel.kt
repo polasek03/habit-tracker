@@ -15,6 +15,7 @@ import com.example.habit_tracker.domain.model.CardStyle
 import com.example.habit_tracker.domain.model.Habit
 import com.example.habit_tracker.domain.model.HabitSortMode
 import com.example.habit_tracker.domain.model.HeatmapCellShape
+import com.example.habit_tracker.domain.model.RankInfo
 import com.example.habit_tracker.domain.model.ThemeMode
 import com.example.habit_tracker.domain.model.ThemePreset
 import com.example.habit_tracker.domain.model.UserPreferences
@@ -40,6 +41,15 @@ class SettingsViewModel(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
             initialValue = UserPreferences()
+        )
+
+    val rankInfo: StateFlow<RankInfo> = (gamificationRepository?.recordFlow?.map {
+        RankCalculator.calculateRank(it.totalXp)
+    } ?: flowOf(RankCalculator.calculateRank(0)))
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = RankCalculator.calculateRank(0)
         )
 
     val currentLevel: StateFlow<Int> = (gamificationRepository?.recordFlow?.map {
@@ -109,6 +119,24 @@ class SettingsViewModel(
     fun setGamificationEnabled(enabled: Boolean) {
         viewModelScope.launch {
             userPreferencesRepository.setGamificationEnabled(enabled)
+        }
+    }
+
+    fun debugAddXp(delta: Int) {
+        viewModelScope.launch {
+            gamificationRepository?.addXp(delta)
+        }
+    }
+
+    fun debugLevelUp() {
+        viewModelScope.launch {
+            gamificationRepository?.debugAddNextLevel()
+        }
+    }
+
+    fun debugResetProgress() {
+        viewModelScope.launch {
+            gamificationRepository?.debugResetProgress()
         }
     }
 
