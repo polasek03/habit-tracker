@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -16,6 +17,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -48,6 +50,7 @@ private val DateRangeFormatter: DateTimeFormatter =
 
 private val DayColumnWidth = 34.dp
 private val DayColumnSpacing = 6.dp
+private val QuitSlipCoral = Color(0xFFFE5F55)
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -229,6 +232,16 @@ fun FiveDayMatrixCard(
                                 val hasNote = !item.notesByDate[date].isNullOrBlank()
                                 val isCompleted = date in item.completedDates
                                 val value = item.valuesByDate[date] ?: 0.0
+                                val subtaskMask = item.subtaskMasksByDate[date] ?: 0
+                                val activeSubtaskColors = if (habit.type == HabitType.MULTITASK) {
+                                    habit.subtasks.mapIndexedNotNull { idx, subtask ->
+                                        if ((subtaskMask and (1 shl idx)) != 0) Color(subtask.colorHex) else null
+                                    }
+                                } else {
+                                    emptyList()
+                                }
+                                val isBeforeCreation = date.isBefore(habit.createdAt)
+                                val isSlip = date in item.slipDates
 
                                 DayMatrixTile(
                                     habitType = habit.type,
@@ -236,6 +249,9 @@ fun FiveDayMatrixCard(
                                     isCompleted = isCompleted,
                                     value = value,
                                     targetValue = habit.targetValue,
+                                    activeSubtaskColors = activeSubtaskColors,
+                                    isBeforeCreation = isBeforeCreation,
+                                    isSlip = isSlip,
                                     hasNote = hasNote,
                                     onClick = {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -263,6 +279,9 @@ private fun DayMatrixTile(
     isCompleted: Boolean,
     value: Double,
     targetValue: Double,
+    activeSubtaskColors: List<Color>,
+    isBeforeCreation: Boolean,
+    isSlip: Boolean,
     hasNote: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit
@@ -270,6 +289,7 @@ private fun DayMatrixTile(
     val baseTint = habitColor.copy(alpha = 0.14f)
     val safeTarget = targetValue.coerceAtLeast(0.0001)
     val ratio = (value / safeTarget).coerceIn(0.0, 1.0)
+    val tileShape = RoundedCornerShape(9.dp)
 
     val tileColor = when (habitType) {
         HabitType.YES_NO -> if (isCompleted) habitColor else baseTint
@@ -280,24 +300,53 @@ private fun DayMatrixTile(
             ratio < 1.0 -> lerp(baseTint, habitColor, 0.78f)
             else -> habitColor
         }
+        HabitType.MULTITASK -> when (activeSubtaskColors.size) {
+            0 -> baseTint
+            1 -> activeSubtaskColors.first()
+            else -> Color.Transparent
+        }
+        HabitType.QUIT -> when {
+            isBeforeCreation -> baseTint
+            isSlip -> QuitSlipCoral
+            else -> habitColor
+        }
     }
 
     val dotColor = when {
         habitType == HabitType.YES_NO && isCompleted -> Color.White.copy(alpha = 0.9f)
         habitType == HabitType.MEASURABLE && ratio >= 0.55 -> Color.White.copy(alpha = 0.9f)
+        habitType == HabitType.MULTITASK && activeSubtaskColors.isNotEmpty() -> Color.White.copy(alpha = 0.9f)
+        habitType == HabitType.QUIT && !isBeforeCreation -> Color.White.copy(alpha = 0.9f)
         else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
     }
 
     Box(
         modifier = Modifier
             .size(DayColumnWidth)
-            .clip(RoundedCornerShape(9.dp))
+            .clip(tileShape)
             .background(tileColor)
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = onLongClick
             )
     ) {
+        if (habitType == HabitType.MULTITASK && activeSubtaskColors.size >= 2) {
+            Row(
+                modifier = Modifier
+                    .matchParentSize()
+                    .clip(tileShape)
+            ) {
+                activeSubtaskColors.forEach { bandColor ->
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .background(bandColor)
+                    )
+                }
+            }
+        }
+
         Box(
             modifier = Modifier.matchParentSize(),
             contentAlignment = Alignment.Center
@@ -329,6 +378,21 @@ private fun DayMatrixTile(
                             },
                             textAlign = TextAlign.Center,
                             maxLines = 1
+                        )
+                    }
+                }
+
+                HabitType.MULTITASK -> {
+                    // Split color bands or single solid color represent completed subtasks.
+                }
+
+                HabitType.QUIT -> {
+                    if (!isBeforeCreation) {
+                        Icon(
+                            imageVector = if (isSlip) Icons.Rounded.Close else Icons.Rounded.Check,
+                            contentDescription = if (isSlip) "Slipped" else "Clean",
+                            tint = Color.White,
+                            modifier = Modifier.size(16.dp)
                         )
                     }
                 }

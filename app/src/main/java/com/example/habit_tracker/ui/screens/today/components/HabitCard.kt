@@ -15,6 +15,8 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -29,9 +31,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.StickyNote2
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.Edit
@@ -39,7 +43,6 @@ import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Remove
-import androidx.compose.material.icons.rounded.StickyNote2
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -83,6 +86,7 @@ import java.util.Locale
 
 private val ReminderTimeFormatter: DateTimeFormatter =
     DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
+private val QuitSlipCoral = Color(0xFFFE5F55)
 
 private val ALL_DAYS: Set<DayOfWeek> = DayOfWeek.entries.toSet()
 private val WEEKDAYS: Set<DayOfWeek> = setOf(
@@ -113,7 +117,7 @@ private fun formatHabitValue(value: Double): String {
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun HabitCard(
     item: TodayHabitItem,
@@ -129,11 +133,16 @@ fun HabitCard(
     dragHandleModifier: Modifier = Modifier,
     onIncrement: () -> Unit = {},
     onDecrement: () -> Unit = {},
-    onSetValue: (Double) -> Unit = {}
+    onSetValue: (Double) -> Unit = {},
+    completedSubtaskMask: Int = 0,
+    isSlippedToday: Boolean = false,
+    onToggleSubtask: (Int) -> Unit = {}
 ) {
     val habitColor = Color(item.habit.colorHex)
     val isMeasurable = item.habit.type == HabitType.MEASURABLE
-    val isCompleted = item.isCompletedToday && showCheckButton
+    val isMultitask = item.habit.type == HabitType.MULTITASK
+    val isQuit = item.habit.type == HabitType.QUIT
+    val isCompleted = item.isCompletedToday && showCheckButton && !isQuit
     val haptic = LocalHapticFeedback.current
     val compactMode = HabitTheme.appearance.compactMode
     val verticalPadding = if (compactMode) 10.dp else 14.dp
@@ -333,11 +342,88 @@ fun HabitCard(
 
                     if (item.todayNote.isNotBlank()) {
                         Icon(
-                            imageVector = Icons.Rounded.StickyNote2,
+                            imageVector = Icons.AutoMirrored.Rounded.StickyNote2,
                             contentDescription = "Has note",
                             modifier = Modifier.size(13.dp),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                    }
+                }
+
+                if (isMultitask && item.habit.subtasks.isNotEmpty() && showCheckButton && !isReorderMode) {
+                    FlowRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        item.habit.subtasks.forEachIndexed { index, subtask ->
+                            val isSubtaskDone = (completedSubtaskMask and (1 shl index)) != 0
+                            val subtaskColor = Color(subtask.colorHex)
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (isSubtaskDone) {
+                                    subtaskColor.copy(alpha = 0.16f)
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                                },
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onToggleSubtask(index)
+                                    }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(16.dp)
+                                            .clip(RoundedCornerShape(4.dp))
+                                            .then(
+                                                if (isSubtaskDone) {
+                                                    Modifier.background(subtaskColor)
+                                                } else {
+                                                    Modifier.border(
+                                                        width = 1.5.dp,
+                                                        color = subtaskColor,
+                                                        shape = RoundedCornerShape(4.dp)
+                                                    )
+                                                }
+                                            ),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        if (isSubtaskDone) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Check,
+                                                contentDescription = null,
+                                                tint = Color.White,
+                                                modifier = Modifier.size(11.dp)
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = subtask.title,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    subtask.targetTime?.let { targetTime ->
+                                        Text(
+                                            text = targetTime.format(ReminderTimeFormatter),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -429,6 +515,46 @@ fun HabitCard(
                                         modifier = Modifier.size(16.dp)
                                     )
                                 }
+                            }
+                        }
+                    } else if (showCheckButton && isMultitask) {
+                        Spacer(modifier = Modifier.width(4.dp))
+                    } else if (showCheckButton && isQuit) {
+                        val pillColor by animateColorAsState(
+                            targetValue = if (isSlippedToday) QuitSlipCoral else habitColor,
+                            label = "quitStatusPillColor"
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = pillColor,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .clickable(
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onToggle()
+                                    }
+                                )
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (isSlippedToday) Icons.Rounded.Close else Icons.Rounded.Check,
+                                    contentDescription = if (isSlippedToday) "Slipped" else "Clean",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = if (isSlippedToday) "Slipped" else "Clean",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = FontWeight.SemiBold
+                                    ),
+                                    color = Color.White,
+                                    maxLines = 1
+                                )
                             }
                         }
                     } else if (showCheckButton) {

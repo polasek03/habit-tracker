@@ -58,6 +58,7 @@ import com.example.habit_tracker.domain.model.Habit
 import com.example.habit_tracker.domain.model.HabitSortMode
 import com.example.habit_tracker.domain.model.HabitType
 import com.example.habit_tracker.ui.components.CheckInNoteDialog
+import com.example.habit_tracker.ui.components.HabitSubtaskDialog
 import com.example.habit_tracker.ui.components.HabitValueDialog
 import com.example.habit_tracker.ui.screens.home.components.FiveDayMatrixCard
 import com.example.habit_tracker.ui.screens.home.components.FloatingViewSwitcher
@@ -88,6 +89,7 @@ fun HomeDashboardScreen(
     var calendarHabitId by remember { mutableStateOf<Long?>(null) }
     var noteTarget by remember { mutableStateOf<Pair<HomeHabitItem, LocalDate>?>(null) }
     var valueTarget by remember { mutableStateOf<Pair<HomeHabitItem, LocalDate>?>(null) }
+    var subtaskTarget by remember { mutableStateOf<Pair<Long, LocalDate>?>(null) }
     var habitPendingDelete by remember { mutableStateOf<Habit?>(null) }
 
     val reorderItems = remember { mutableStateListOf<HomeHabitItem>() }
@@ -325,10 +327,10 @@ fun HomeDashboardScreen(
                                             noteTarget = item to uiState.today
                                         },
                                         onDayTileClick = { item, date ->
-                                            if (item.habit.type == HabitType.MEASURABLE) {
-                                                valueTarget = item to date
-                                            } else {
-                                                viewModel.toggleHabitOnDate(item.habit, date)
+                                            when (item.habit.type) {
+                                                HabitType.MEASURABLE -> valueTarget = item to date
+                                                HabitType.MULTITASK -> subtaskTarget = item.habit.id to date
+                                                else -> viewModel.toggleHabitOnDate(item.habit, date)
                                             }
                                         },
                                         onDayTileLongClick = { item, date ->
@@ -358,7 +360,11 @@ fun HomeDashboardScreen(
                                         stats = item.toHabitHeatmapStats(),
                                         today = uiState.today,
                                         onToggleToday = {
-                                            viewModel.toggleHabitOnDate(item.habit, uiState.today)
+                                            if (item.habit.type == HabitType.MULTITASK) {
+                                                subtaskTarget = item.habit.id to uiState.today
+                                            } else {
+                                                viewModel.toggleHabitOnDate(item.habit, uiState.today)
+                                            }
                                         },
                                         onHeatmapClick = {
                                             calendarHabitId = item.habit.id
@@ -470,6 +476,11 @@ fun HomeDashboardScreen(
                                             },
                                             onSetValue = { value ->
                                                 viewModel.setHabitValueOnDate(item.habit, uiState.today, value)
+                                            },
+                                            completedSubtaskMask = item.todaySubtaskMask,
+                                            isSlippedToday = item.isSlippedToday,
+                                            onToggleSubtask = { subtaskIndex ->
+                                                viewModel.toggleHabitSubtask(item.habit, uiState.today, subtaskIndex)
                                             }
                                         )
                                     }
@@ -532,7 +543,7 @@ fun HomeDashboardScreen(
                 showAddEditSheet = false
                 editingHabit = null
             },
-            onSave = { name, description, colorHex, scheduledDays, reminderTime, iconName, type, targetValue, unit, weeklyTarget ->
+            onSave = { name, description, colorHex, scheduledDays, reminderTime, iconName, type, targetValue, unit, weeklyTarget, subtasks ->
                 viewModel.saveHabit(
                     existingHabit = editingHabit,
                     name = name,
@@ -544,7 +555,8 @@ fun HomeDashboardScreen(
                     type = type,
                     targetValue = targetValue,
                     unit = unit,
-                    weeklyTarget = weeklyTarget
+                    weeklyTarget = weeklyTarget,
+                    subtasks = subtasks
                 )
                 showAddEditSheet = false
                 editingHabit = null
@@ -571,8 +583,31 @@ fun HomeDashboardScreen(
             valuesByDate = calendarHabit.valuesByDate,
             onSetDateValue = { date, value ->
                 viewModel.setHabitValueOnDate(calendarHabit.habit, date, value)
+            },
+            subtaskMasksByDate = calendarHabit.subtaskMasksByDate,
+            slipDates = calendarHabit.slipDates,
+            onToggleSubtask = { date, subtaskIndex ->
+                viewModel.toggleHabitSubtask(calendarHabit.habit, date, subtaskIndex)
             }
         )
+    }
+
+    subtaskTarget?.let { (habitId, date) ->
+        val liveItem = uiState.habits.firstOrNull { it.habit.id == habitId }
+        if (liveItem != null) {
+            HabitSubtaskDialog(
+                habitName = liveItem.habit.name,
+                subtasks = liveItem.habit.subtasks,
+                date = date,
+                completedMask = liveItem.subtaskMasksByDate[date] ?: 0,
+                onToggleSubtask = { subtaskIndex ->
+                    viewModel.toggleHabitSubtask(liveItem.habit, date, subtaskIndex)
+                },
+                onDismiss = { subtaskTarget = null }
+            )
+        } else {
+            subtaskTarget = null
+        }
     }
 
     valueTarget?.let { (item, date) ->
@@ -645,6 +680,10 @@ private fun HomeHabitItem.toHabitHeatmapStats(): HabitHeatmapStats = HabitHeatma
     totalCompletions = totalCompletions,
     completedDates = completedDates,
     notesByDate = notesByDate,
+    valuesByDate = valuesByDate,
+    subtaskMasksByDate = subtaskMasksByDate,
+    slipDates = slipDates,
+    isSlippedToday = isSlippedToday,
     heatmap = heatmap
 )
 

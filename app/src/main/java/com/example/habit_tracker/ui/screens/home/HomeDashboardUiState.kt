@@ -23,7 +23,11 @@ data class HomeHabitItem(
     val valuesByDate: Map<LocalDate, Double>,
     val notesByDate: Map<LocalDate, String>,
     val heatmap: HeatmapGrid,
-    val todayNote: String
+    val todayNote: String,
+    val subtaskMasksByDate: Map<LocalDate, Int> = emptyMap(),
+    val todaySubtaskMask: Int = 0,
+    val slipDates: Set<LocalDate> = emptySet(),
+    val isSlippedToday: Boolean = false
 )
 
 @Immutable

@@ -25,7 +25,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.AlertDialog
@@ -50,6 +52,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -62,6 +65,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.example.habit_tracker.domain.model.Habit
+import com.example.habit_tracker.domain.model.HabitSubtask
 import com.example.habit_tracker.domain.model.HabitType
 import com.example.habit_tracker.ui.theme.HabitColorPresets
 import com.example.habit_tracker.ui.theme.HabitIcons
@@ -93,6 +97,13 @@ private val DayLabels: List<Pair<DayOfWeek, String>> = listOf(
 private val ReminderTimeFormatter: DateTimeFormatter =
     DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
 
+private data class SubtaskDraft(
+    val id: Int,
+    val title: String = "",
+    val colorHex: Long = HabitColorPresets.first(),
+    val targetTime: LocalTime? = null
+)
+
 private fun formatInitialTargetValue(value: Double): String {
     return if (value % 1.0 == 0.0) {
         value.toLong().toString()
@@ -116,7 +127,8 @@ fun AddEditHabitSheet(
         type: HabitType,
         targetValue: Double,
         unit: String,
-        weeklyTarget: Int?
+        weeklyTarget: Int?,
+        subtasks: List<HabitSubtask>
     ) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -162,6 +174,32 @@ fun AddEditHabitSheet(
     var nameError by remember { mutableStateOf(false) }
     var targetValueError by remember { mutableStateOf(false) }
     var daysError by remember { mutableStateOf(false) }
+    var subtasksError by remember { mutableStateOf(false) }
+    var editingSubtaskTimeIndex by remember { mutableStateOf<Int?>(null) }
+
+    val subtaskDrafts = remember(existingHabit) {
+        mutableStateListOf<SubtaskDraft>().apply {
+            val initial = existingHabit?.subtasks.orEmpty()
+            if (initial.isNotEmpty()) {
+                initial.forEachIndexed { index, subtask ->
+                    add(
+                        SubtaskDraft(
+                            id = index,
+                            title = subtask.title,
+                            colorHex = subtask.colorHex,
+                            targetTime = subtask.targetTime
+                        )
+                    )
+                }
+            } else {
+                add(SubtaskDraft(id = 0, title = "", colorHex = 0xFF577399L))
+                add(SubtaskDraft(id = 1, title = "", colorHex = 0xFFFE5F55L))
+            }
+        }
+    }
+    var nextSubtaskId by remember(existingHabit) {
+        mutableIntStateOf(subtaskDrafts.size)
+    }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -224,7 +262,12 @@ fun AddEditHabitSheet(
                     color = MaterialTheme.colorScheme.onSurface
                 )
 
-                val typeOptions = listOf(HabitType.YES_NO to "Yes / No", HabitType.MEASURABLE to "Measurable")
+                val typeOptions = listOf(
+                    HabitType.YES_NO to "Yes/No",
+                    HabitType.MEASURABLE to "Count",
+                    HabitType.MULTITASK to "Multi",
+                    HabitType.QUIT to "Quit"
+                )
                 SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                     typeOptions.forEachIndexed { index, (type, label) ->
                         SegmentedButton(
@@ -234,11 +277,140 @@ fun AddEditHabitSheet(
                             ),
                             onClick = {
                                 habitType = type
-                                if (type == HabitType.YES_NO) targetValueError = false
+                                if (type != HabitType.MEASURABLE) targetValueError = false
+                                if (type != HabitType.MULTITASK) subtasksError = false
+                                if (type == HabitType.QUIT) daysError = false
                             },
                             selected = habitType == type,
-                            label = { Text(label) }
+                            label = { Text(label, maxLines = 1) }
                         )
+                    }
+                }
+
+                if (habitType == HabitType.MULTITASK) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "Subtasks (2–5)",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
+                        subtaskDrafts.forEachIndexed { index, draft ->
+                            val placeholderText = when (index) {
+                                0 -> "e.g. Sleep before 23:00"
+                                1 -> "e.g. Wake up before 07:00"
+                                else -> "Subtask name"
+                            }
+                            OutlinedCard(modifier = Modifier.fillMaxWidth()) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    OutlinedTextField(
+                                        value = draft.title,
+                                        onValueChange = { updated ->
+                                            subtaskDrafts[index] = draft.copy(title = updated)
+                                            if (subtasksError && subtaskDrafts.count { it.title.isNotBlank() } >= 2) {
+                                                subtasksError = false
+                                            }
+                                        },
+                                        placeholder = { Text(placeholderText) },
+                                        singleLine = true,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(28.dp)
+                                                .clip(CircleShape)
+                                                .background(Color(draft.colorHex))
+                                                .border(
+                                                    width = 1.5.dp,
+                                                    color = MaterialTheme.colorScheme.outline,
+                                                    shape = CircleShape
+                                                )
+                                                .clickable {
+                                                    val currentIdx = HabitColorPresets.indexOf(draft.colorHex)
+                                                    val nextColor = HabitColorPresets[(currentIdx + 1) % HabitColorPresets.size]
+                                                    subtaskDrafts[index] = draft.copy(colorHex = nextColor)
+                                                }
+                                        )
+
+                                        FilterChip(
+                                            selected = draft.targetTime != null,
+                                            onClick = { editingSubtaskTimeIndex = index },
+                                            leadingIcon = {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Schedule,
+                                                    contentDescription = "Set target time",
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            },
+                                            label = {
+                                                Text(
+                                                    text = draft.targetTime?.format(ReminderTimeFormatter) ?: "Set time",
+                                                    maxLines = 1
+                                                )
+                                            }
+                                        )
+
+                                        Spacer(modifier = Modifier.weight(1f))
+
+                                        if (subtaskDrafts.size > 2) {
+                                            TextButton(
+                                                onClick = { subtaskDrafts.removeAt(index) }
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Close,
+                                                    contentDescription = "Remove subtask",
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        if (subtaskDrafts.size < 5) {
+                            TextButton(
+                                onClick = {
+                                    val usedColors = subtaskDrafts.map { it.colorHex }.toSet()
+                                    val nextColor = HabitColorPresets.firstOrNull { it !in usedColors }
+                                        ?: HabitColorPresets[subtaskDrafts.size % HabitColorPresets.size]
+                                    subtaskDrafts.add(
+                                        SubtaskDraft(
+                                            id = nextSubtaskId++,
+                                            title = "",
+                                            colorHex = nextColor
+                                        )
+                                    )
+                                }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Add,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.size(4.dp))
+                                Text("Add Subtask")
+                            }
+                        }
+
+                        if (subtasksError) {
+                            Text(
+                                text = "Add at least 2 subtasks with names",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
                     }
                 }
 
@@ -280,6 +452,7 @@ fun AddEditHabitSheet(
                 }
             }
 
+            if (habitType != HabitType.QUIT) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     text = "Schedule",
@@ -427,6 +600,7 @@ fun AddEditHabitSheet(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+            }
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -616,16 +790,39 @@ fun AddEditHabitSheet(
                 Button(
                     onClick = {
                         val hasNameError = name.isBlank()
-                        val hasDaysError = !isWeeklyGoal && selectedDays.isEmpty()
+                        val hasDaysError = habitType != HabitType.QUIT && !isWeeklyGoal && selectedDays.isEmpty()
                         val parsedTarget = targetValueText.toDoubleOrNull()
                         val hasTargetError = habitType == HabitType.MEASURABLE &&
                             (parsedTarget == null || parsedTarget <= 0.0)
+                        val validSubtasks = if (habitType == HabitType.MULTITASK) {
+                            subtaskDrafts
+                                .filter { it.title.isNotBlank() }
+                                .map {
+                                    HabitSubtask(
+                                        title = it.title.trim(),
+                                        colorHex = it.colorHex,
+                                        targetTime = it.targetTime
+                                    )
+                                }
+                        } else {
+                            emptyList()
+                        }
+                        val hasSubtasksError = habitType == HabitType.MULTITASK && validSubtasks.size < 2
                         nameError = hasNameError
                         daysError = hasDaysError
                         targetValueError = hasTargetError
-                        if (!hasNameError && !hasDaysError && !hasTargetError) {
-                            val finalDays = if (isWeeklyGoal) AllDays else selectedDays
-                            val finalWeeklyTarget = if (isWeeklyGoal) selectedWeeklyTarget else null
+                        subtasksError = hasSubtasksError
+                        if (!hasNameError && !hasDaysError && !hasTargetError && !hasSubtasksError) {
+                            val finalDays = when {
+                                habitType == HabitType.QUIT -> AllDays
+                                isWeeklyGoal -> AllDays
+                                else -> selectedDays
+                            }
+                            val finalWeeklyTarget = when {
+                                habitType == HabitType.QUIT -> null
+                                isWeeklyGoal -> selectedWeeklyTarget
+                                else -> null
+                            }
                             val finalTarget = if (habitType == HabitType.MEASURABLE) {
                                 parsedTarget ?: 1.0
                             } else {
@@ -642,7 +839,8 @@ fun AddEditHabitSheet(
                                 habitType,
                                 finalTarget,
                                 finalUnit,
-                                finalWeeklyTarget
+                                finalWeeklyTarget,
+                                validSubtasks
                             )
                         }
                     }
@@ -650,6 +848,63 @@ fun AddEditHabitSheet(
                     Text(if (existingHabit == null) "Create" else "Save")
                 }
             }
+        }
+    }
+
+    editingSubtaskTimeIndex?.let { subtaskIndex ->
+        val draft = subtaskDrafts.getOrNull(subtaskIndex)
+        if (draft != null) {
+            val initialTime = draft.targetTime ?: LocalTime.of(8, 0)
+            val subtaskTimePickerState = rememberTimePickerState(
+                initialHour = initialTime.hour,
+                initialMinute = initialTime.minute
+            )
+            AlertDialog(
+                onDismissRequest = { editingSubtaskTimeIndex = null },
+                title = { Text(text = "Select target time") },
+                text = {
+                    Box(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        TimePicker(state = subtaskTimePickerState)
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            subtaskDrafts[subtaskIndex] = draft.copy(
+                                targetTime = LocalTime.of(
+                                    subtaskTimePickerState.hour,
+                                    subtaskTimePickerState.minute
+                                )
+                            )
+                            editingSubtaskTimeIndex = null
+                        }
+                    ) {
+                        Text("OK")
+                    }
+                },
+                dismissButton = {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (draft.targetTime != null) {
+                            TextButton(
+                                onClick = {
+                                    subtaskDrafts[subtaskIndex] = draft.copy(targetTime = null)
+                                    editingSubtaskTimeIndex = null
+                                }
+                            ) {
+                                Text("Clear")
+                            }
+                        }
+                        TextButton(onClick = { editingSubtaskTimeIndex = null }) {
+                            Text("Cancel")
+                        }
+                    }
+                }
+            )
+        } else {
+            editingSubtaskTimeIndex = null
         }
     }
 

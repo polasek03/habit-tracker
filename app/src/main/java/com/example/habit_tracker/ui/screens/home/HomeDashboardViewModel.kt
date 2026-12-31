@@ -13,6 +13,7 @@ import com.example.habit_tracker.domain.logic.StreakCalculator
 import com.example.habit_tracker.domain.model.DashboardViewMode
 import com.example.habit_tracker.domain.model.Habit
 import com.example.habit_tracker.domain.model.HabitSortMode
+import com.example.habit_tracker.domain.model.HabitSubtask
 import com.example.habit_tracker.domain.model.HabitType
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -67,8 +68,17 @@ class HomeDashboardViewModel(
             val notesByDate: Map<LocalDate, String> = habitLogs
                 .filter { it.note.isNotBlank() }
                 .associate { it.date to it.note }
+            val subtaskMasksByDate: Map<LocalDate, Int> = habitLogs
+                .filter { it.completedSubtaskMask != 0 }
+                .associate { it.date to it.completedSubtaskMask }
+            val slipDates: Set<LocalDate> = habitLogs
+                .filter { habit.type == HabitType.QUIT && it.completedValue > 0.0 && !it.isCompleted }
+                .map { it.date }
+                .toSet()
             val todayLog = habitLogs.firstOrNull { it.date == today }
             val completedValueToday = todayLog?.completedValue ?: 0.0
+            val todaySubtaskMask = todayLog?.completedSubtaskMask ?: 0
+            val isSlippedToday = today in slipDates
             val todayNote = todayLog?.note.orEmpty()
             val isScheduledToday = ScheduleUtils.isScheduledOn(habit, today)
             val weeklyCompletedCount = StreakCalculator.completionsInCurrentWeek(
@@ -80,7 +90,8 @@ class HomeDashboardViewModel(
                 habit = habit,
                 completedDates = completedDates,
                 today = today,
-                weekStartDay = prefs.weekStartDay
+                weekStartDay = prefs.weekStartDay,
+                slipDates = slipDates
             )
             val completionRate30d = HeatmapCalculator.calculateCompletionRate(
                 scheduledDays = habit.scheduledDays,
@@ -88,15 +99,26 @@ class HomeDashboardViewModel(
                 startDate = thirtyDaysStart,
                 endDate = today
             )
-            val heatmap = if (habit.type == HabitType.MEASURABLE) {
-                HeatmapCalculator.buildMeasurableHabitHeatmap(
+            val heatmap = when (habit.type) {
+                HabitType.MULTITASK -> HeatmapCalculator.buildMultitaskHabitHeatmap(
+                    masksByDate = subtaskMasksByDate,
+                    totalSubtasks = habit.subtasks.size,
+                    today = today,
+                    weekStartDay = prefs.weekStartDay
+                )
+                HabitType.QUIT -> HeatmapCalculator.buildQuitHabitHeatmap(
+                    createdAt = habit.createdAt,
+                    slipDates = slipDates,
+                    today = today,
+                    weekStartDay = prefs.weekStartDay
+                )
+                HabitType.MEASURABLE -> HeatmapCalculator.buildMeasurableHabitHeatmap(
                     valuesByDate = valuesByDate,
                     targetValue = habit.targetValue,
                     today = today,
                     weekStartDay = prefs.weekStartDay
                 )
-            } else {
-                HeatmapCalculator.buildHabitHeatmap(
+                HabitType.YES_NO -> HeatmapCalculator.buildHabitHeatmap(
                     completedDates = completedDates,
                     today = today,
                     weekStartDay = prefs.weekStartDay
@@ -117,7 +139,11 @@ class HomeDashboardViewModel(
                 valuesByDate = valuesByDate,
                 notesByDate = notesByDate,
                 heatmap = heatmap,
-                todayNote = todayNote
+                todayNote = todayNote,
+                subtaskMasksByDate = subtaskMasksByDate,
+                todaySubtaskMask = todaySubtaskMask,
+                slipDates = slipDates,
+                isSlippedToday = isSlippedToday
             )
         }
 
@@ -151,11 +177,18 @@ class HomeDashboardViewModel(
     fun toggleHabitOnDate(habit: Habit, date: LocalDate) {
         if (date.isAfter(today)) return
         viewModelScope.launch {
-            if (habit.type == HabitType.MEASURABLE) {
-                habitRepository.adjustHabitProgress(habit.id, date, 1.0, habit.targetValue)
-            } else {
-                habitRepository.toggleHabitCompletion(habit.id, date)
+            when (habit.type) {
+                HabitType.MEASURABLE -> habitRepository.adjustHabitProgress(habit.id, date, 1.0, habit.targetValue)
+                HabitType.QUIT -> habitRepository.toggleQuitSlip(habit.id, date)
+                else -> habitRepository.toggleHabitCompletion(habit.id, date)
             }
+        }
+    }
+
+    fun toggleHabitSubtask(habit: Habit, date: LocalDate, subtaskIndex: Int) {
+        if (date.isAfter(today)) return
+        viewModelScope.launch {
+            habitRepository.toggleHabitSubtask(habit.id, date, subtaskIndex, habit.subtasks.size)
         }
     }
 
@@ -190,11 +223,13 @@ class HomeDashboardViewModel(
         type: HabitType = existingHabit?.type ?: HabitType.YES_NO,
         targetValue: Double = existingHabit?.targetValue ?: 1.0,
         unit: String = existingHabit?.unit ?: "",
-        weeklyTarget: Int? = existingHabit?.weeklyTarget
+        weeklyTarget: Int? = existingHabit?.weeklyTarget,
+        subtasks: List<HabitSubtask> = existingHabit?.subtasks.orEmpty()
     ) {
         val trimmedName = name.trim()
         val trimmedDescription = description.trim()
         val trimmedUnit = unit.trim()
+        val finalSubtasks = if (type == HabitType.MULTITASK) subtasks else emptyList()
         if (trimmedName.isEmpty() || scheduledDays.isEmpty()) return
 
         viewModelScope.launch {
@@ -211,7 +246,8 @@ class HomeDashboardViewModel(
                     scheduledDays = scheduledDays,
                     reminderTime = reminderTime,
                     sortOrder = uiState.value.habits.size,
-                    createdAt = today
+                    createdAt = today,
+                    subtasks = finalSubtasks
                 )
                 val newId = habitRepository.createHabit(newHabit)
                 if (reminderTime != null) {
@@ -228,7 +264,8 @@ class HomeDashboardViewModel(
                     colorHex = colorHex,
                     iconName = iconName,
                     scheduledDays = scheduledDays,
-                    reminderTime = reminderTime
+                    reminderTime = reminderTime,
+                    subtasks = finalSubtasks
                 )
                 habitRepository.updateHabit(updated)
                 if (reminderTime != null) {
