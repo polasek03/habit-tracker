@@ -13,6 +13,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Checklist
+import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material3.Icon
@@ -35,7 +36,8 @@ import com.example.habit_tracker.domain.model.DashboardViewMode
 fun FloatingViewSwitcher(
     selectedMode: DashboardViewMode,
     onSelectMode: (DashboardViewMode) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showQuestsTab: Boolean = true
 ) {
     val haptic = LocalHapticFeedback.current
 
@@ -81,6 +83,17 @@ fun FloatingViewSwitcher(
                     onSelectMode(DashboardViewMode.TODAY_LIST)
                 }
             )
+            if (showQuestsTab) {
+                SwitcherButton(
+                    icon = Icons.Rounded.EmojiEvents,
+                    contentDescription = "Quests",
+                    selected = selectedMode == DashboardViewMode.QUESTS,
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onSelectMode(DashboardViewMode.QUESTS)
+                    }
+                )
+            }
         }
     }
 }

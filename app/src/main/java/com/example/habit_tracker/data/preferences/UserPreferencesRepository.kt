@@ -37,6 +37,7 @@ class UserPreferencesRepository(private val context: Context) {
         val HEATMAP_CELL_SHAPE = stringPreferencesKey("heatmap_cell_shape")
         val DASHBOARD_VIEW_MODE = stringPreferencesKey("dashboard_view_mode")
         val HABIT_SORT_MODE = stringPreferencesKey("habit_sort_mode")
+        val GAMIFICATION_ENABLED = booleanPreferencesKey("gamification_enabled")
     }
 
     val preferencesFlow: Flow<UserPreferences> = context.userPreferencesDataStore.data
@@ -80,6 +81,8 @@ class UserPreferencesRepository(private val context: Context) {
                 ?.let { raw -> runCatching { HabitSortMode.valueOf(raw) }.getOrNull() }
                 ?: HabitSortMode.CUSTOM_ORDER
 
+            val gamificationEnabled = prefs[Keys.GAMIFICATION_ENABLED] ?: true
+
             UserPreferences(
                 themeMode = themeMode,
                 themePreset = themePreset,
@@ -89,7 +92,8 @@ class UserPreferencesRepository(private val context: Context) {
                 compactMode = compactMode,
                 heatmapCellShape = heatmapCellShape,
                 dashboardViewMode = dashboardViewMode,
-                habitSortMode = habitSortMode
+                habitSortMode = habitSortMode,
+                gamificationEnabled = gamificationEnabled
             )
         }
 
@@ -144,6 +148,12 @@ class UserPreferencesRepository(private val context: Context) {
     suspend fun setHabitSortMode(mode: HabitSortMode) {
         context.userPreferencesDataStore.edit { prefs ->
             prefs[Keys.HABIT_SORT_MODE] = mode.name
+        }
+    }
+
+    suspend fun setGamificationEnabled(enabled: Boolean) {
+        context.userPreferencesDataStore.edit { prefs ->
+            prefs[Keys.GAMIFICATION_ENABLED] = enabled
         }
     }
 }

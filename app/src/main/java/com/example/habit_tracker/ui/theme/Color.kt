@@ -433,10 +433,278 @@ private val LavenderDuskPalette = ThemePalette(
     previewColor = Color(0xFF6D5BD0)
 )
 
+private val CyberNeonPalette = ThemePalette(
+    lightColorScheme = lightColorScheme(
+        primary = Color(0xFF0097A7),
+        onPrimary = Color(0xFFFFFFFF),
+        primaryContainer = Color(0xFFCFFAFE),
+        onPrimaryContainer = Color(0xFF00363D),
+        secondary = Color(0xFF334155),
+        onSecondary = Color(0xFFFFFFFF),
+        secondaryContainer = Color(0xFFE2E8F0),
+        onSecondaryContainer = Color(0xFF0F172A),
+        tertiary = Color(0xFFD91B76),
+        onTertiary = Color(0xFFFFFFFF),
+        tertiaryContainer = Color(0xFFFFD9EC),
+        onTertiaryContainer = Color(0xFF4A0025),
+        background = Color(0xFFF3F8FA),
+        onBackground = Color(0xFF0E1726),
+        surface = Color(0xFFFFFFFF),
+        onSurface = Color(0xFF0E1726),
+        surfaceVariant = Color(0xFFE2EEF2),
+        onSurfaceVariant = Color(0xFF3B5160),
+        outline = Color(0xFFAAC6D2),
+        outlineVariant = Color(0xFFCEE0E8),
+        error = Color(0xFFD1242F),
+        onError = Color(0xFFFFFFFF)
+    ),
+    darkColorScheme = darkColorScheme(
+        primary = Color(0xFF00E5FF),
+        onPrimary = Color(0xFF002026),
+        primaryContainer = Color(0xFF004D5A),
+        onPrimaryContainer = Color(0xFF9DF2FF),
+        secondary = Color(0xFF7DD3FC),
+        onSecondary = Color(0xFF0B2536),
+        secondaryContainer = Color(0xFF1A2238),
+        onSecondaryContainer = Color(0xFFD5E6FA),
+        tertiary = Color(0xFFFF2E97),
+        onTertiary = Color(0xFF400022),
+        tertiaryContainer = Color(0xFF6B0F3D),
+        onTertiaryContainer = Color(0xFFFFD9EB),
+        background = Color(0xFF090B14),
+        onBackground = Color(0xFFEAF7FF),
+        surface = Color(0xFF101424),
+        onSurface = Color(0xFFEAF7FF),
+        surfaceVariant = Color(0xFF1A2036),
+        onSurfaceVariant = Color(0xFF9AB2C9),
+        outline = Color(0xFF2D3A59),
+        outlineVariant = Color(0xFF1E263D),
+        error = Color(0xFFFF5C8A),
+        onError = Color(0xFF450019)
+    ),
+    lightHeatmapColors = HeatmapColors(
+        empty = Color(0xFFE2EEF2),
+        level1 = Color(0xFFA5F3FC),
+        level2 = Color(0xFF22D3EE),
+        level3 = Color(0xFF00ACC1),
+        level4 = Color(0xFF007A8C)
+    ),
+    darkHeatmapColors = HeatmapColors(
+        empty = Color(0xFF14192B),
+        level1 = Color(0xFF00424F),
+        level2 = Color(0xFF00798C),
+        level3 = Color(0xFF00B8D4),
+        level4 = Color(0xFF00E5FF)
+    ),
+    previewColor = Color(0xFF00E5FF)
+)
+
+private val SakuraPalette = ThemePalette(
+    lightColorScheme = lightColorScheme(
+        primary = Color(0xFFEC4899),
+        onPrimary = Color(0xFFFFFFFF),
+        primaryContainer = Color(0xFFFCE7F3),
+        onPrimaryContainer = Color(0xFF500724),
+        secondary = Color(0xFF835B6C),
+        onSecondary = Color(0xFFFFFFFF),
+        secondaryContainer = Color(0xFFF5E6EC),
+        onSecondaryContainer = Color(0xFF361D28),
+        tertiary = Color(0xFFA855F7),
+        onTertiary = Color(0xFFFFFFFF),
+        tertiaryContainer = Color(0xFFF3E8FF),
+        onTertiaryContainer = Color(0xFF3B0764),
+        background = Color(0xFFFFF7FA),
+        onBackground = Color(0xFF2B1820),
+        surface = Color(0xFFFFFFFF),
+        onSurface = Color(0xFF2B1820),
+        surfaceVariant = Color(0xFFF7E7EE),
+        onSurfaceVariant = Color(0xFF6B4857),
+        outline = Color(0xFFE5C4D2),
+        outlineVariant = Color(0xFFF0DCE5),
+        error = Color(0xFFBA1A1A),
+        onError = Color(0xFFFFFFFF)
+    ),
+    darkColorScheme = darkColorScheme(
+        primary = Color(0xFFF472B6),
+        onPrimary = Color(0xFF4A0D2A),
+        primaryContainer = Color(0xFF702447),
+        onPrimaryContainer = Color(0xFFFCE7F3),
+        secondary = Color(0xFFD9B2C2),
+        onSecondary = Color(0xFF331B26),
+        secondaryContainer = Color(0xFF422733),
+        onSecondaryContainer = Color(0xFFF2DCE5),
+        tertiary = Color(0xFFC084FC),
+        onTertiary = Color(0xFF3B0764),
+        tertiaryContainer = Color(0xFF581C87),
+        onTertiaryContainer = Color(0xFFF3E8FF),
+        background = Color(0xFF1A1216),
+        onBackground = Color(0xFFFAEEF3),
+        surface = Color(0xFF24191F),
+        onSurface = Color(0xFFFAEEF3),
+        surfaceVariant = Color(0xFF33232B),
+        onSurfaceVariant = Color(0xFFCFAFB9),
+        outline = Color(0xFF593E4A),
+        outlineVariant = Color(0xFF3D2A33),
+        error = Color(0xFFFF8989),
+        onError = Color(0xFF410002)
+    ),
+    lightHeatmapColors = HeatmapColors(
+        empty = Color(0xFFF5E6EC),
+        level1 = Color(0xFFFBCFE8),
+        level2 = Color(0xFFF472B6),
+        level3 = Color(0xFFDB2777),
+        level4 = Color(0xFF9D174D)
+    ),
+    darkHeatmapColors = HeatmapColors(
+        empty = Color(0xFF2B1D24),
+        level1 = Color(0xFF5E203D),
+        level2 = Color(0xFF9D2B61),
+        level3 = Color(0xFFDB4E8F),
+        level4 = Color(0xFFF9A8D4)
+    ),
+    previewColor = Color(0xFFEC4899)
+)
+
+private val OceanicPalette = ThemePalette(
+    lightColorScheme = lightColorScheme(
+        primary = Color(0xFF0284C7),
+        onPrimary = Color(0xFFFFFFFF),
+        primaryContainer = Color(0xFFE0F2FE),
+        onPrimaryContainer = Color(0xFF082F49),
+        secondary = Color(0xFF0E7490),
+        onSecondary = Color(0xFFFFFFFF),
+        secondaryContainer = Color(0xFFCFFAFE),
+        onSecondaryContainer = Color(0xFF083344),
+        tertiary = Color(0xFF0D9488),
+        onTertiary = Color(0xFFFFFFFF),
+        tertiaryContainer = Color(0xFFCCFBF1),
+        onTertiaryContainer = Color(0xFF042F2E),
+        background = Color(0xFFF0FAFC),
+        onBackground = Color(0xFF0C2230),
+        surface = Color(0xFFFFFFFF),
+        onSurface = Color(0xFF0C2230),
+        surfaceVariant = Color(0xFFDDEDF4),
+        onSurfaceVariant = Color(0xFF3A5A6D),
+        outline = Color(0xFFB3CFDC),
+        outlineVariant = Color(0xFFD0E3EC),
+        error = Color(0xFFBA1A1A),
+        onError = Color(0xFFFFFFFF)
+    ),
+    darkColorScheme = darkColorScheme(
+        primary = Color(0xFF38BDF8),
+        onPrimary = Color(0xFF002B42),
+        primaryContainer = Color(0xFF0C4A6E),
+        onPrimaryContainer = Color(0xFFE0F2FE),
+        secondary = Color(0xFF67E8F9),
+        onSecondary = Color(0xFF083344),
+        secondaryContainer = Color(0xFF155E75),
+        onSecondaryContainer = Color(0xFFCFFAFE),
+        tertiary = Color(0xFF2DD4BF),
+        onTertiary = Color(0xFF042F2E),
+        tertiaryContainer = Color(0xFF115E59),
+        onTertiaryContainer = Color(0xFFCCFBF1),
+        background = Color(0xFF0A1922),
+        onBackground = Color(0xFFE6F4FA),
+        surface = Color(0xFF102430),
+        onSurface = Color(0xFFE6F4FA),
+        surfaceVariant = Color(0xFF1A3342),
+        onSurfaceVariant = Color(0xFF9AC0D4),
+        outline = Color(0xFF2E5066),
+        outlineVariant = Color(0xFF1E394A),
+        error = Color(0xFFFF8989),
+        onError = Color(0xFF410002)
+    ),
+    lightHeatmapColors = HeatmapColors(
+        empty = Color(0xFFDDEDF4),
+        level1 = Color(0xFFBAE6FD),
+        level2 = Color(0xFF38BDF8),
+        level3 = Color(0xFF0284C7),
+        level4 = Color(0xFF075985)
+    ),
+    darkHeatmapColors = HeatmapColors(
+        empty = Color(0xFF152936),
+        level1 = Color(0xFF0B4666),
+        level2 = Color(0xFF0277B5),
+        level3 = Color(0xFF38BDF8),
+        level4 = Color(0xFFBAE6FD)
+    ),
+    previewColor = Color(0xFF0284C7)
+)
+
+private val MonochromeInkPalette = ThemePalette(
+    lightColorScheme = lightColorScheme(
+        primary = Color(0xFF18181B),
+        onPrimary = Color(0xFFFFFFFF),
+        primaryContainer = Color(0xFFE4E4E7),
+        onPrimaryContainer = Color(0xFF09090B),
+        secondary = Color(0xFF52525B),
+        onSecondary = Color(0xFFFFFFFF),
+        secondaryContainer = Color(0xFFF4F4F5),
+        onSecondaryContainer = Color(0xFF18181B),
+        tertiary = Color(0xFF3F3F46),
+        onTertiary = Color(0xFFFFFFFF),
+        tertiaryContainer = Color(0xFFE4E4E7),
+        onTertiaryContainer = Color(0xFF18181B),
+        background = Color(0xFFFFFFFF),
+        onBackground = Color(0xFF09090B),
+        surface = Color(0xFFFAFAFA),
+        onSurface = Color(0xFF09090B),
+        surfaceVariant = Color(0xFFF4F4F5),
+        onSurfaceVariant = Color(0xFF52525B),
+        outline = Color(0xFFD4D4D8),
+        outlineVariant = Color(0xFFE4E4E7),
+        error = Color(0xFFB3261E),
+        onError = Color(0xFFFFFFFF)
+    ),
+    darkColorScheme = darkColorScheme(
+        primary = Color(0xFFFAFAFA),
+        onPrimary = Color(0xFF0A0A0A),
+        primaryContainer = Color(0xFF27272A),
+        onPrimaryContainer = Color(0xFFFAFAFA),
+        secondary = Color(0xFFA1A1AA),
+        onSecondary = Color(0xFF09090B),
+        secondaryContainer = Color(0xFF18181B),
+        onSecondaryContainer = Color(0xFFE4E4E7),
+        tertiary = Color(0xFFD4D4D8),
+        onTertiary = Color(0xFF09090B),
+        tertiaryContainer = Color(0xFF27272A),
+        onTertiaryContainer = Color(0xFFF4F4F5),
+        background = Color(0xFF0A0A0A),
+        onBackground = Color(0xFFFAFAFA),
+        surface = Color(0xFF141414),
+        onSurface = Color(0xFFFAFAFA),
+        surfaceVariant = Color(0xFF222224),
+        onSurfaceVariant = Color(0xFFA1A1AA),
+        outline = Color(0xFF3F3F46),
+        outlineVariant = Color(0xFF27272A),
+        error = Color(0xFFFF897D),
+        onError = Color(0xFF410002)
+    ),
+    lightHeatmapColors = HeatmapColors(
+        empty = Color(0xFFF4F4F5),
+        level1 = Color(0xFFD4D4D8),
+        level2 = Color(0xFFA1A1AA),
+        level3 = Color(0xFF52525B),
+        level4 = Color(0xFF18181B)
+    ),
+    darkHeatmapColors = HeatmapColors(
+        empty = Color(0xFF1A1A1C),
+        level1 = Color(0xFF3F3F46),
+        level2 = Color(0xFF71717A),
+        level3 = Color(0xFFA1A1AA),
+        level4 = Color(0xFFFAFAFA)
+    ),
+    previewColor = Color(0xFF18181B)
+)
+
 fun paletteFor(preset: ThemePreset): ThemePalette = when (preset) {
     ThemePreset.NORD_SLATE -> NordSlatePalette
     ThemePreset.AMOLED_MIDNIGHT -> AmoledMidnightPalette
     ThemePreset.FOREST_EMERALD -> ForestEmeraldPalette
     ThemePreset.SUNSET_TERRACOTTA -> SunsetTerracottaPalette
     ThemePreset.LAVENDER_DUSK -> LavenderDuskPalette
+    ThemePreset.CYBER_NEON -> CyberNeonPalette
+    ThemePreset.SAKURA -> SakuraPalette
+    ThemePreset.OCEANIC -> OceanicPalette
+    ThemePreset.MONOCHROME_INK -> MonochromeInkPalette
 }

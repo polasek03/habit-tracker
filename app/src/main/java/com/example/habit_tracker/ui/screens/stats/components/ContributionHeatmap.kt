@@ -28,6 +28,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.drawText
@@ -95,6 +96,7 @@ fun ContributionHeatmap(
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )
     val textMeasurer = rememberTextMeasurer()
+    val diamondPath = remember { Path() }
     val measuredLabels = remember(monthLabels, monthLabelStyle, textMeasurer) {
         monthLabels.map { (weekIndex, label) ->
             weekIndex to textMeasurer.measure(text = label, style = monthLabelStyle, maxLines = 1)
@@ -171,10 +173,51 @@ fun ContributionHeatmap(
                 val cornerRadiusPx = when (cellShape) {
                     HeatmapCellShape.ROUNDED -> CellCornerRadius.toPx()
                     HeatmapCellShape.CIRCLE -> cellSizePx / 2f
-                    HeatmapCellShape.SHARP -> 0f
+                    HeatmapCellShape.SHARP,
+                    HeatmapCellShape.DIAMOND -> 0f
                 }
                 val cornerRadius = CornerRadius(cornerRadiusPx, cornerRadiusPx)
                 val cellSize = Size(cellSizePx, cellSizePx)
+                val isDiamond = cellShape == HeatmapCellShape.DIAMOND
+
+                fun setDiamondPath(left: Float, top: Float, side: Float) {
+                    val half = side / 2f
+                    diamondPath.reset()
+                    diamondPath.moveTo(left + half, top)
+                    diamondPath.lineTo(left + side, top + half)
+                    diamondPath.lineTo(left + half, top + side)
+                    diamondPath.lineTo(left, top + half)
+                    diamondPath.close()
+                }
+
+                fun drawCellFill(color: Color, topLeft: Offset) {
+                    if (isDiamond) {
+                        setDiamondPath(topLeft.x, topLeft.y, cellSizePx)
+                        drawPath(path = diamondPath, color = color)
+                    } else {
+                        drawRoundRect(
+                            color = color,
+                            topLeft = topLeft,
+                            size = cellSize,
+                            cornerRadius = cornerRadius
+                        )
+                    }
+                }
+
+                fun drawCellStroke(color: Color, topLeft: Offset, inset: Float, strokeSize: Size, stroke: Stroke) {
+                    if (isDiamond) {
+                        setDiamondPath(topLeft.x + inset, topLeft.y + inset, strokeSize.width)
+                        drawPath(path = diamondPath, color = color, style = stroke)
+                    } else {
+                        drawRoundRect(
+                            color = color,
+                            topLeft = Offset(x = topLeft.x + inset, y = topLeft.y + inset),
+                            size = strokeSize,
+                            cornerRadius = cornerRadius,
+                            style = stroke
+                        )
+                    }
+                }
 
                 val futureStrokeWidthPx = 0.5.dp.toPx()
                 val futureStrokeHalfPx = futureStrokeWidthPx / 2f
@@ -205,30 +248,17 @@ fun ContributionHeatmap(
                         val topLeft = Offset(x = x, y = topOffsetPx + dayIndex * stepPx)
 
                         if (cell.isFuture) {
-                            drawRoundRect(
+                            drawCellStroke(
                                 color = futureBorderColor,
-                                topLeft = Offset(
-                                    x = topLeft.x + futureStrokeHalfPx,
-                                    y = topLeft.y + futureStrokeHalfPx
-                                ),
-                                size = futureStrokeSize,
-                                cornerRadius = cornerRadius,
-                                style = futureStroke
+                                topLeft = topLeft,
+                                inset = futureStrokeHalfPx,
+                                strokeSize = futureStrokeSize,
+                                stroke = futureStroke
                             )
                         } else if (isQuitHabit && cell.isSlip) {
-                            drawRoundRect(
-                                color = Color(0xFFEF4444),
-                                topLeft = topLeft,
-                                size = cellSize,
-                                cornerRadius = cornerRadius
-                            )
+                            drawCellFill(color = Color(0xFFEF4444), topLeft = topLeft)
                         } else if (isQuitHabit && cell.isResisted) {
-                            drawRoundRect(
-                                color = Color(0xFFF59E0B),
-                                topLeft = topLeft,
-                                size = cellSize,
-                                cornerRadius = cornerRadius
-                            )
+                            drawCellFill(color = Color(0xFFF59E0B), topLeft = topLeft)
                         } else if (subtaskColors.isNotEmpty() && cell.subtaskMask != 0) {
                             val baseColor = singleHabitColor ?: level4Color
                             val fillColor = if (subtaskColors.size == 2) {
@@ -249,12 +279,7 @@ fun ContributionHeatmap(
                                     lerp(emptyColor, baseColor, fraction)
                                 }
                             }
-                            drawRoundRect(
-                                color = fillColor,
-                                topLeft = topLeft,
-                                size = cellSize,
-                                cornerRadius = cornerRadius
-                            )
+                            drawCellFill(color = fillColor, topLeft = topLeft)
                         } else {
                             val fillColor = if (singleHabitColor != null) {
                                 when (cell.level) {
@@ -273,12 +298,7 @@ fun ContributionHeatmap(
                                     else -> level4Color
                                 }
                             }
-                            drawRoundRect(
-                                color = fillColor,
-                                topLeft = topLeft,
-                                size = cellSize,
-                                cornerRadius = cornerRadius
-                            )
+                            drawCellFill(color = fillColor, topLeft = topLeft)
                         }
 
                         if (cell.date == today) {
@@ -287,15 +307,12 @@ fun ContributionHeatmap(
                             } else {
                                 todayFilledBorderColor
                             }
-                            drawRoundRect(
+                            drawCellStroke(
                                 color = todayBorderColor,
-                                topLeft = Offset(
-                                    x = topLeft.x + todayStrokeHalfPx,
-                                    y = topLeft.y + todayStrokeHalfPx
-                                ),
-                                size = todayStrokeSize,
-                                cornerRadius = cornerRadius,
-                                style = todayStroke
+                                topLeft = topLeft,
+                                inset = todayStrokeHalfPx,
+                                strokeSize = todayStrokeSize,
+                                stroke = todayStroke
                             )
                         }
                     }

@@ -42,7 +42,8 @@ data class HomeDashboardUiState(
     val sortMode: HabitSortMode = HabitSortMode.CUSTOM_ORDER,
     val habits: List<HomeHabitItem> = emptyList(),
     val customOrderedHabits: List<HomeHabitItem> = emptyList(),
-    val isLoading: Boolean = true
+    val isLoading: Boolean = true,
+    val gamificationEnabled: Boolean = true
 ) {
     val scheduledToday: List<HomeHabitItem>
         get() = habits.filter { it.isScheduledToday }

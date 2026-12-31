@@ -1,5 +1,6 @@
 package com.example.habit_tracker.ui.screens.settings
 
+import android.content.pm.ApplicationInfo
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -24,13 +26,16 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.Inventory2
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -50,6 +55,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -77,8 +84,13 @@ fun SettingsScreen(
     modifier: Modifier = Modifier
 ) {
     val preferences by viewModel.preferences.collectAsStateWithLifecycle()
+    val rankInfo by viewModel.rankInfo.collectAsStateWithLifecycle()
+    val currentLevel by viewModel.currentLevel.collectAsStateWithLifecycle()
     val archivedHabits by viewModel.archivedHabits.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val isDebugBuild = remember(context) {
+        (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+    }
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
 
@@ -229,17 +241,35 @@ fun SettingsScreen(
                 ) {
                     ThemePreset.entries.forEach { preset ->
                         val previewColor = paletteFor(preset).previewColor
+                        val isLocked = preferences.gamificationEnabled && preset.requiredLevel > currentLevel
                         FilterChip(
                             selected = preferences.themePreset == preset,
+                            enabled = !isLocked,
                             onClick = { viewModel.setThemePreset(preset) },
-                            label = { Text(text = preset.label) },
-                            leadingIcon = {
-                                Box(
-                                    modifier = Modifier
-                                        .size(12.dp)
-                                        .clip(CircleShape)
-                                        .background(previewColor)
+                            label = {
+                                Text(
+                                    text = if (isLocked) {
+                                        "${preset.label} · Lv. ${preset.requiredLevel}"
+                                    } else {
+                                        preset.label
+                                    }
                                 )
+                            },
+                            leadingIcon = {
+                                if (isLocked) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Lock,
+                                        contentDescription = "Locked",
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                } else {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(12.dp)
+                                            .clip(CircleShape)
+                                            .background(previewColor)
+                                    )
+                                }
                             }
                         )
                     }
@@ -275,18 +305,64 @@ fun SettingsScreen(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                SingleChoiceSegmentedButtonRow(
-                    modifier = Modifier.fillMaxWidth()
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    HeatmapCellShape.entries.forEachIndexed { index, shape ->
-                        SegmentedButton(
-                            shape = SegmentedButtonDefaults.itemShape(
-                                index = index,
-                                count = HeatmapCellShape.entries.size
-                            ),
+                    HeatmapCellShape.entries.forEach { shape ->
+                        val isLocked = preferences.gamificationEnabled && shape.requiredLevel > currentLevel
+                        FilterChip(
                             selected = preferences.heatmapCellShape == shape,
+                            enabled = !isLocked,
                             onClick = { viewModel.setHeatmapCellShape(shape) },
-                            label = { Text(text = shape.label) }
+                            label = {
+                                Text(
+                                    text = if (isLocked) {
+                                        "${shape.label} · Lv. ${shape.requiredLevel}"
+                                    } else {
+                                        shape.label
+                                    }
+                                )
+                            },
+                            leadingIcon = {
+                                if (isLocked) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Lock,
+                                        contentDescription = "Locked",
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                } else {
+                                    val tint = MaterialTheme.colorScheme.primary
+                                    when (shape) {
+                                        HeatmapCellShape.ROUNDED -> Box(
+                                            modifier = Modifier
+                                                .size(12.dp)
+                                                .clip(RoundedCornerShape(3.dp))
+                                                .background(tint)
+                                        )
+                                        HeatmapCellShape.CIRCLE -> Box(
+                                            modifier = Modifier
+                                                .size(12.dp)
+                                                .clip(CircleShape)
+                                                .background(tint)
+                                        )
+                                        HeatmapCellShape.SHARP -> Box(
+                                            modifier = Modifier
+                                                .size(12.dp)
+                                                .clip(RectangleShape)
+                                                .background(tint)
+                                        )
+                                        HeatmapCellShape.DIAMOND -> Box(
+                                            modifier = Modifier
+                                                .size(10.dp)
+                                                .rotate(45f)
+                                                .clip(RoundedCornerShape(2.dp))
+                                                .background(tint)
+                                        )
+                                    }
+                                }
+                            }
                         )
                     }
                 }
@@ -386,6 +462,37 @@ fun SettingsScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { viewModel.setGamificationEnabled(!preferences.gamificationEnabled) }
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = "Quests & Gamification",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "XP, adaptive quests, streak shields & unlockables",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = preferences.gamificationEnabled,
+                        onCheckedChange = { viewModel.setGamificationEnabled(it) }
+                    )
+                }
+                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                 ActionRow(
                     title = "Archived Habits",
                     subtitle = "${archivedHabits.size} archived",
@@ -477,6 +584,47 @@ fun SettingsScreen(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+
+            if (isDebugBuild) {
+                SectionCard(title = "Debug · Gamification") {
+                    Text(
+                        text = "Level ${rankInfo.level} · ${rankInfo.rankTitle} (${rankInfo.totalXp} XP)",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        FilledTonalButton(
+                            onClick = { viewModel.debugAddXp(50) }
+                        ) {
+                            Text(text = "+50 XP")
+                        }
+                        FilledTonalButton(
+                            onClick = {
+                                viewModel.debugLevelUp()
+                                coroutineScope.launch {
+                                    snackbarHostState.showSnackbar("Leveled up! Return home to view popup")
+                                }
+                            }
+                        ) {
+                            Text(text = "+1 Level")
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                viewModel.debugResetProgress()
+                                coroutineScope.launch {
+                                    snackbarHostState.showSnackbar("Gamification progress reset")
+                                }
+                            }
+                        ) {
+                            Text(text = "Reset XP")
+                        }
+                    }
+                }
             }
         }
     }
