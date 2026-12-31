@@ -1,6 +1,7 @@
 package com.example.habit_tracker.domain.logic
 
 import com.example.habit_tracker.domain.model.Habit
+import com.example.habit_tracker.domain.model.HabitType
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.temporal.TemporalAdjusters
@@ -129,15 +130,49 @@ object StreakCalculator {
         )
     }
 
+    fun calculateQuitStreaks(
+        createdAt: LocalDate,
+        slipDates: Set<LocalDate>,
+        today: LocalDate = LocalDate.now()
+    ): StreakStats {
+        if (createdAt.isAfter(today)) {
+            return StreakStats(currentStreak = 0, longestStreak = 0)
+        }
+
+        var longest = 0
+        var run = 0
+        var day = createdAt
+        while (!day.isAfter(today)) {
+            if (day in slipDates) {
+                run = 0
+            } else {
+                run++
+                if (run > longest) {
+                    longest = run
+                }
+            }
+            day = day.plusDays(1)
+        }
+
+        return StreakStats(
+            currentStreak = run,
+            longestStreak = longest
+        )
+    }
+
     fun calculateStreaks(
         habit: Habit,
         completedDates: Set<LocalDate>,
         today: LocalDate = LocalDate.now(),
-        weekStartDay: DayOfWeek = DayOfWeek.MONDAY
-    ): StreakStats =
-        if (habit.weeklyTarget != null) {
-            calculateWeeklyStreaks(habit.weeklyTarget, completedDates, today, weekStartDay)
-        } else {
-            calculateStreaks(habit.scheduledDays, completedDates, today)
+        weekStartDay: DayOfWeek = DayOfWeek.MONDAY,
+        slipDates: Set<LocalDate> = emptySet()
+    ): StreakStats {
+        if (habit.type == HabitType.QUIT) {
+            return calculateQuitStreaks(habit.createdAt, slipDates, today)
         }
+        if (habit.weeklyTarget != null) {
+            return calculateWeeklyStreaks(habit.weeklyTarget, completedDates, today, weekStartDay)
+        }
+        return calculateStreaks(habit.scheduledDays, completedDates, today)
+    }
 }
