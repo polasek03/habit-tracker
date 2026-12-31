@@ -277,6 +277,11 @@ fun AddEditHabitSheet(
                             ),
                             onClick = {
                                 habitType = type
+                                if (type == HabitType.MULTITASK && existingHabit == null &&
+                                    (selectedColorHex == 0xFF577399L || selectedColorHex == 0xFFFE5F55L)
+                                ) {
+                                    selectedColorHex = 0xFF2EA043L
+                                }
                                 if (type != HabitType.MEASURABLE) targetValueError = false
                                 if (type != HabitType.MULTITASK) subtasksError = false
                                 if (type == HabitType.QUIT) daysError = false
@@ -605,7 +610,11 @@ fun AddEditHabitSheet(
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "Color",
+                    text = when {
+                        habitType == HabitType.MULTITASK && subtaskDrafts.size == 2 -> "Both Completed Color"
+                        habitType == HabitType.MULTITASK && subtaskDrafts.size > 2 -> "Completion Gradient Color"
+                        else -> "Color"
+                    },
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSurface
                 )

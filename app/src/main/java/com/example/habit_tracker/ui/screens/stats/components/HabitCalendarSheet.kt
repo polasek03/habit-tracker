@@ -243,10 +243,8 @@ fun HabitCalendarSheet(
                                 val hasNote = !notesByDate[date].isNullOrBlank()
                                 val loggedValue = valuesByDate[date] ?: 0.0
                                 val subtaskMask = subtaskMasksByDate[date] ?: 0
-                                val completedSubtaskColors = if (isMultitask) {
-                                    stats.habit.subtasks.mapIndexedNotNull { index, subtask ->
-                                        if ((subtaskMask and (1 shl index)) != 0) Color(subtask.colorHex) else null
-                                    }
+                                val subtaskColors = if (isMultitask) {
+                                    stats.habit.subtasks.map { Color(it.colorHex) }
                                 } else {
                                     emptyList()
                                 }
@@ -267,7 +265,8 @@ fun HabitCalendarSheet(
                                     loggedValue = loggedValue,
                                     targetValue = stats.habit.targetValue,
                                     isMultitask = isMultitask,
-                                    completedSubtaskColors = completedSubtaskColors,
+                                    subtaskMask = subtaskMask,
+                                    subtaskColors = subtaskColors,
                                     isSlip = isSlip,
                                     isCleanQuitDay = isCleanQuitDay,
                                     enabled = cellEnabled,
@@ -399,7 +398,8 @@ private fun CalendarDayCell(
     loggedValue: Double,
     targetValue: Double,
     isMultitask: Boolean,
-    completedSubtaskColors: List<Color>,
+    subtaskMask: Int,
+    subtaskColors: List<Color>,
     isSlip: Boolean,
     isCleanQuitDay: Boolean,
     enabled: Boolean,
@@ -429,13 +429,30 @@ private fun CalendarDayCell(
         if (isCompleted) 1.0f else 0f
     }
 
+    val totalSubtasks = subtaskColors.size
+    val completedSubtaskCount = if (isMultitask && totalSubtasks > 0) {
+        subtaskColors.indices.count { bit -> (subtaskMask and (1 shl bit)) != 0 }
+    } else {
+        0
+    }
+    val multitaskFraction = if (isMultitask && totalSubtasks >= 3 && completedSubtaskCount > 0) {
+        0.25f + 0.75f * (completedSubtaskCount.toFloat() / totalSubtasks)
+    } else {
+        0f
+    }
+
     val backgroundColor = when {
         isSlip -> QuitSlipColor
         isCleanQuitDay -> habitColor
-        isMultitask -> when (completedSubtaskColors.size) {
-            0 -> baseColor
-            1 -> completedSubtaskColors.first()
-            else -> MaterialTheme.colorScheme.surfaceVariant
+        isMultitask -> when {
+            totalSubtasks == 0 || completedSubtaskCount == 0 -> baseColor
+            totalSubtasks == 2 -> when (subtaskMask and 0b11) {
+                0b01 -> subtaskColors[0]
+                0b10 -> subtaskColors[1]
+                0b11 -> habitColor
+                else -> baseColor
+            }
+            else -> lerp(baseColor, habitColor, multitaskFraction)
         }
         isMeasurable -> lerp(baseColor, habitColor, shadeFraction)
         isCompleted -> habitColor
@@ -444,7 +461,11 @@ private fun CalendarDayCell(
 
     val useWhiteForeground = when {
         isSlip || isCleanQuitDay -> true
-        isMultitask -> completedSubtaskColors.size == 1
+        isMultitask -> when {
+            totalSubtasks == 2 -> completedSubtaskCount > 0
+            totalSubtasks >= 3 -> multitaskFraction >= 0.6f
+            else -> false
+        }
         isMeasurable -> shadeFraction >= 0.78f
         else -> isCompleted
     }
@@ -461,7 +482,7 @@ private fun CalendarDayCell(
         isSlip ||
         isCleanQuitDay ||
         (isMeasurable && loggedValue > 0.0) ||
-        (isMultitask && completedSubtaskColors.isNotEmpty())
+        (isMultitask && completedSubtaskCount > 0)
     ) {
         FontWeight.Bold
     } else {
@@ -509,23 +530,6 @@ private fun CalendarDayCell(
                     maxLines = 1,
                     overflow = TextOverflow.Clip
                 )
-            }
-        }
-        if (isMultitask && completedSubtaskColors.size >= 2) {
-            Row(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                completedSubtaskColors.take(4).forEach { dotColor ->
-                    Box(
-                        modifier = Modifier
-                            .size(5.dp)
-                            .clip(CircleShape)
-                            .background(dotColor)
-                    )
-                }
             }
         }
         if (hasNote) {

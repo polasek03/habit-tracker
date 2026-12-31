@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -233,10 +232,8 @@ fun FiveDayMatrixCard(
                                 val isCompleted = date in item.completedDates
                                 val value = item.valuesByDate[date] ?: 0.0
                                 val subtaskMask = item.subtaskMasksByDate[date] ?: 0
-                                val activeSubtaskColors = if (habit.type == HabitType.MULTITASK) {
-                                    habit.subtasks.mapIndexedNotNull { idx, subtask ->
-                                        if ((subtaskMask and (1 shl idx)) != 0) Color(subtask.colorHex) else null
-                                    }
+                                val subtaskColors = if (habit.type == HabitType.MULTITASK) {
+                                    habit.subtasks.map { Color(it.colorHex) }
                                 } else {
                                     emptyList()
                                 }
@@ -249,7 +246,8 @@ fun FiveDayMatrixCard(
                                     isCompleted = isCompleted,
                                     value = value,
                                     targetValue = habit.targetValue,
-                                    activeSubtaskColors = activeSubtaskColors,
+                                    subtaskMask = subtaskMask,
+                                    subtaskColors = subtaskColors,
                                     isBeforeCreation = isBeforeCreation,
                                     isSlip = isSlip,
                                     hasNote = hasNote,
@@ -279,7 +277,8 @@ private fun DayMatrixTile(
     isCompleted: Boolean,
     value: Double,
     targetValue: Double,
-    activeSubtaskColors: List<Color>,
+    subtaskMask: Int,
+    subtaskColors: List<Color>,
     isBeforeCreation: Boolean,
     isSlip: Boolean,
     hasNote: Boolean,
@@ -291,6 +290,14 @@ private fun DayMatrixTile(
     val ratio = (value / safeTarget).coerceIn(0.0, 1.0)
     val tileShape = RoundedCornerShape(9.dp)
 
+    val totalSubtasks = subtaskColors.size
+    val completedSubtaskCount = if (habitType == HabitType.MULTITASK && totalSubtasks > 0) {
+        subtaskColors.indices.count { bit -> (subtaskMask and (1 shl bit)) != 0 }
+    } else {
+        0
+    }
+    val allSubtasksCompleted = totalSubtasks > 0 && completedSubtaskCount == totalSubtasks
+
     val tileColor = when (habitType) {
         HabitType.YES_NO -> if (isCompleted) habitColor else baseTint
         HabitType.MEASURABLE -> when {
@@ -300,10 +307,19 @@ private fun DayMatrixTile(
             ratio < 1.0 -> lerp(baseTint, habitColor, 0.78f)
             else -> habitColor
         }
-        HabitType.MULTITASK -> when (activeSubtaskColors.size) {
-            0 -> baseTint
-            1 -> activeSubtaskColors.first()
-            else -> Color.Transparent
+        HabitType.MULTITASK -> when {
+            totalSubtasks == 0 || completedSubtaskCount == 0 -> baseTint
+            totalSubtasks == 2 -> when (subtaskMask and 0b11) {
+                0b01 -> subtaskColors[0]
+                0b10 -> subtaskColors[1]
+                0b11 -> habitColor
+                else -> baseTint
+            }
+            else -> lerp(
+                baseTint,
+                habitColor,
+                0.25f + 0.75f * (completedSubtaskCount.toFloat() / totalSubtasks)
+            )
         }
         HabitType.QUIT -> when {
             isBeforeCreation -> baseTint
@@ -315,7 +331,7 @@ private fun DayMatrixTile(
     val dotColor = when {
         habitType == HabitType.YES_NO && isCompleted -> Color.White.copy(alpha = 0.9f)
         habitType == HabitType.MEASURABLE && ratio >= 0.55 -> Color.White.copy(alpha = 0.9f)
-        habitType == HabitType.MULTITASK && activeSubtaskColors.isNotEmpty() -> Color.White.copy(alpha = 0.9f)
+        habitType == HabitType.MULTITASK && completedSubtaskCount > 0 -> Color.White.copy(alpha = 0.9f)
         habitType == HabitType.QUIT && !isBeforeCreation -> Color.White.copy(alpha = 0.9f)
         else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
     }
@@ -330,23 +346,6 @@ private fun DayMatrixTile(
                 onLongClick = onLongClick
             )
     ) {
-        if (habitType == HabitType.MULTITASK && activeSubtaskColors.size >= 2) {
-            Row(
-                modifier = Modifier
-                    .matchParentSize()
-                    .clip(tileShape)
-            ) {
-                activeSubtaskColors.forEach { bandColor ->
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .background(bandColor)
-                    )
-                }
-            }
-        }
-
         Box(
             modifier = Modifier.matchParentSize(),
             contentAlignment = Alignment.Center
@@ -383,7 +382,33 @@ private fun DayMatrixTile(
                 }
 
                 HabitType.MULTITASK -> {
-                    // Split color bands or single solid color represent completed subtasks.
+                    when {
+                        allSubtasksCompleted -> {
+                            Icon(
+                                imageVector = Icons.Rounded.Check,
+                                contentDescription = "Completed",
+                                tint = Color.White,
+                                modifier = Modifier.size(17.dp)
+                            )
+                        }
+                        totalSubtasks >= 3 && completedSubtaskCount > 0 -> {
+                            val fraction = 0.25f + 0.75f * (completedSubtaskCount.toFloat() / totalSubtasks)
+                            Text(
+                                text = "$completedSubtaskCount/$totalSubtasks",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 10.sp
+                                ),
+                                color = if (fraction >= 0.55f) {
+                                    Color.White
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                },
+                                textAlign = TextAlign.Center,
+                                maxLines = 1
+                            )
+                        }
+                    }
                 }
 
                 HabitType.QUIT -> {
