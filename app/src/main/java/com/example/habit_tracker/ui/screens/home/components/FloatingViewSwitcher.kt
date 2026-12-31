@@ -13,7 +13,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Checklist
-import androidx.compose.material.icons.rounded.FormatListBulleted
+import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -73,7 +73,7 @@ fun FloatingViewSwitcher(
                 }
             )
             SwitcherButton(
-                icon = Icons.Rounded.FormatListBulleted,
+                icon = Icons.AutoMirrored.Rounded.FormatListBulleted,
                 contentDescription = "Today list",
                 selected = selectedMode == DashboardViewMode.TODAY_LIST,
                 onClick = {

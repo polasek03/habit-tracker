@@ -13,7 +13,7 @@ import com.example.habit_tracker.data.local.entity.HabitLogEntity
 
 @Database(
     entities = [HabitEntity::class, HabitLogEntity::class],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class HabitTrackerDatabase : RoomDatabase() {
@@ -32,6 +32,13 @@ abstract class HabitTrackerDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE habits ADD COLUMN subtasksJson TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE habit_logs ADD COLUMN completedSubtaskMask INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         @Volatile
         private var instance: HabitTrackerDatabase? = null
 
@@ -42,7 +49,7 @@ abstract class HabitTrackerDatabase : RoomDatabase() {
                     HabitTrackerDatabase::class.java,
                     DATABASE_NAME
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .build()
                     .also { instance = it }
             }

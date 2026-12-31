@@ -24,6 +24,9 @@ interface HabitRepository {
     suspend fun toggleHabitCompletion(habitId: Long, date: LocalDate): Boolean
     suspend fun setHabitProgress(habitId: Long, date: LocalDate, value: Double, targetValue: Double)
     suspend fun adjustHabitProgress(habitId: Long, date: LocalDate, delta: Double, targetValue: Double)
+    suspend fun toggleHabitSubtask(habitId: Long, date: LocalDate, subtaskIndex: Int, totalSubtasks: Int)
+    suspend fun setHabitSubtaskMask(habitId: Long, date: LocalDate, mask: Int, totalSubtasks: Int)
+    suspend fun toggleQuitSlip(habitId: Long, date: LocalDate): Boolean
     suspend fun saveHabitNote(habitId: Long, date: LocalDate, note: String)
     suspend fun insertLogDirect(log: HabitLog)
 }

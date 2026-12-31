@@ -19,5 +19,6 @@ data class HabitEntity(
     val reminderMinutesOfDay: Int?,
     val isArchived: Boolean,
     val sortOrder: Int,
-    val createdAtEpochDay: Long
+    val createdAtEpochDay: Long,
+    val subtasksJson: String = ""
 )

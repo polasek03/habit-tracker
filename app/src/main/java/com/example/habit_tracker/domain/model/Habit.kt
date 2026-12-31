@@ -18,5 +18,6 @@ data class Habit(
     val reminderTime: LocalTime? = null,
     val isArchived: Boolean = false,
     val sortOrder: Int = 0,
-    val createdAt: LocalDate = LocalDate.now()
+    val createdAt: LocalDate = LocalDate.now(),
+    val subtasks: List<HabitSubtask> = emptyList()
 )

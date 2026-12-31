@@ -14,7 +14,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.ShowChart
+import androidx.compose.material.icons.automirrored.rounded.ShowChart
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -73,7 +73,7 @@ fun HomeTopBar(
             verticalAlignment = Alignment.CenterVertically
         ) {
             CircularIconButton(
-                icon = Icons.Rounded.ShowChart,
+                icon = Icons.AutoMirrored.Rounded.ShowChart,
                 contentDescription = "Analytics",
                 onClick = onAnalyticsClick
             )

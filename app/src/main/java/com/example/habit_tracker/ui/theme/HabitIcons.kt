@@ -7,12 +7,12 @@ import androidx.compose.material.icons.rounded.Brush
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.Code
-import androidx.compose.material.icons.rounded.DirectionsRun
+import androidx.compose.material.icons.automirrored.rounded.DirectionsRun
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.LocalCafe
 import androidx.compose.material.icons.rounded.Medication
-import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pets
 import androidx.compose.material.icons.rounded.Restaurant
@@ -33,9 +33,9 @@ object HabitIcons {
     val options: List<HabitIconOption> = listOf(
         HabitIconOption("check_circle", "Check", Icons.Rounded.CheckCircle),
         HabitIconOption("fitness_center", "Workout", Icons.Rounded.FitnessCenter),
-        HabitIconOption("directions_run", "Run", Icons.Rounded.DirectionsRun),
+        HabitIconOption("directions_run", "Run", Icons.AutoMirrored.Rounded.DirectionsRun),
         HabitIconOption("self_improvement", "Meditate", Icons.Rounded.SelfImprovement),
-        HabitIconOption("menu_book", "Read", Icons.Rounded.MenuBook),
+        HabitIconOption("menu_book", "Read", Icons.AutoMirrored.Rounded.MenuBook),
         HabitIconOption("water_drop", "Water", Icons.Rounded.WaterDrop),
         HabitIconOption("bedtime", "Sleep", Icons.Rounded.Bedtime),
         HabitIconOption("restaurant", "Eat", Icons.Rounded.Restaurant),

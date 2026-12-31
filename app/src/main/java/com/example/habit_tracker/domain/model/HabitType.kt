@@ -8,5 +8,7 @@ package com.example.habit_tracker.domain.model
  */
 enum class HabitType {
     YES_NO,
-    MEASURABLE
+    MEASURABLE,
+    MULTITASK,
+    QUIT
 }

@@ -137,6 +137,73 @@ class DefaultHabitRepository(
         setHabitProgress(habitId, date, (current + delta).coerceAtLeast(0.0), targetValue)
     }
 
+    override suspend fun toggleHabitSubtask(
+        habitId: Long,
+        date: LocalDate,
+        subtaskIndex: Int,
+        totalSubtasks: Int
+    ) {
+        val currentMask = habitLogDao.getLogForHabitAndDate(habitId, date.toEpochDay())
+            ?.completedSubtaskMask ?: 0
+        setHabitSubtaskMask(habitId, date, currentMask xor (1 shl subtaskIndex), totalSubtasks)
+    }
+
+    override suspend fun setHabitSubtaskMask(
+        habitId: Long,
+        date: LocalDate,
+        mask: Int,
+        totalSubtasks: Int
+    ) {
+        val epochDay = date.toEpochDay()
+        val safeTotal = totalSubtasks.coerceAtLeast(0)
+        val fullMask = (1 shl safeTotal) - 1
+        val validMask = mask and fullMask
+        val existing = habitLogDao.getLogForHabitAndDate(habitId, epochDay)
+        if (validMask == 0 && existing?.note.isNullOrBlank()) {
+            habitLogDao.deleteLog(habitId, epochDay)
+        } else {
+            val log = HabitLogEntity(
+                id = existing?.id ?: 0,
+                habitId = habitId,
+                dateEpochDay = epochDay,
+                completedValue = Integer.bitCount(validMask).toDouble(),
+                isCompleted = safeTotal > 0 && validMask == fullMask,
+                note = existing?.note ?: "",
+                completedSubtaskMask = validMask,
+                completedAtEpochMillis = System.currentTimeMillis()
+            )
+            habitLogDao.upsertLog(log)
+        }
+        onDataChanged()
+    }
+
+    override suspend fun toggleQuitSlip(habitId: Long, date: LocalDate): Boolean {
+        val epochDay = date.toEpochDay()
+        val existing = habitLogDao.getLogForHabitAndDate(habitId, epochDay)
+        val slipped = if (existing != null && existing.completedValue > 0.0 && !existing.isCompleted) {
+            if (existing.note.isBlank()) {
+                habitLogDao.deleteLog(habitId, epochDay)
+            } else {
+                habitLogDao.upsertLog(existing.copy(completedValue = 0.0, isCompleted = false))
+            }
+            false
+        } else {
+            val log = HabitLogEntity(
+                id = existing?.id ?: 0,
+                habitId = habitId,
+                dateEpochDay = epochDay,
+                completedValue = 1.0,
+                isCompleted = false,
+                note = existing?.note ?: "",
+                completedAtEpochMillis = System.currentTimeMillis()
+            )
+            habitLogDao.upsertLog(log)
+            true
+        }
+        onDataChanged()
+        return slipped
+    }
+
     override suspend fun saveHabitNote(habitId: Long, date: LocalDate, note: String) {
         val trimmed = note.trim()
         val epochDay = date.toEpochDay()
